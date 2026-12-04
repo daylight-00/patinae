@@ -45,6 +45,11 @@ def run(binary, work):
     args = [binary, "--headless"]
     (work / "scene.xyz").write_text("2\nscene\nC -2 0 -2\nO 2 1 2\n")
     (work / "broken.pml").write_text("load missing.pdb\n")
+    disabled = env.copy()
+    disabled.pop("PATINAE_IPC_SOCKET")
+    assert subprocess.run(args, cwd=work, env=disabled, timeout=30).returncode != 0
+    invalid = dict(env, PATINAE_IPC_SOCKET=str(work / "absent" / "control.sock"))
+    assert subprocess.run(args, cwd=work, env=invalid, timeout=30).returncode != 0
     with subprocess.Popen(args, cwd=work, env=env) as proc:
         try:
             with connect(path, proc) as stream:
@@ -80,6 +85,16 @@ def run(binary, work):
                     assert "Ok" in exchange(stream, {"type": "Execute", "id": i+2, "command": "ray 160, 120, 1"})["result"]
                     assert "Ok" in exchange(stream, {"type": "Execute", "id": i+3, "command": f"png view-{idx}.png"})["result"]
                 assert (work / "view-0.png").read_bytes() != (work / "view-1.png").read_bytes()
+                receipt = exchange(stream, {"type": "Execute", "id": 30, "command": "get_view"})
+                printed = next(m["text"] for m in receipt["messages"] if "set_view (" in m["text"])
+                (work / "view.pml").write_text(printed[printed.index("set_view ("):].split("###")[0])
+                # Change the camera before replaying the exact block printed by get_view.
+                assert "Ok" in exchange(stream, {"type": "Execute", "id": 31, "command": "turn y, 20"})["result"]
+                replay = exchange(stream, {"type": "Execute", "id": 32, "command": "run view.pml"})
+                task, = replay["task_ids"]
+                state = exchange(stream, {"type": "WaitTask", "id": 33, "task_id": task, "timeout_ms": 5000})
+                assert state["result"]["Ok"]["state"] == "succeeded", state
+                assert exchange(stream, {"type": "GetView", "id": 34})["value"] == pose + [-35]
                 assert exchange(stream, {"type": "Quit"})["type"] == "Closing"
             assert proc.wait(timeout=10) == 0
             assert not path.exists()
