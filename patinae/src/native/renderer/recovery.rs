@@ -186,6 +186,7 @@ mod tests {
             memory: RenderMemoryPolicy::performance(),
             ..Default::default()
         };
+        let errors = super::preparation::install_wgpu_error_handlers(&device);
         let state = RenderState::with_config(
             Arc::new(device),
             Arc::new(queue),
@@ -193,7 +194,7 @@ mod tests {
             (1, 1),
             config,
         );
-        let mut viewport = NativeRenderer::from_prepared(state, config, WgpuErrorFlags::default());
+        let mut viewport = NativeRenderer::from_prepared(state, config, errors);
         let mut session = Session::new();
         viewport.refresh_recovery_for_scene_change(&mut session.registry);
 
@@ -228,7 +229,10 @@ mod tests {
             viewport.config.memory.profile,
             RenderMemoryProfile::Performance
         );
-        viewport.wgpu_errors.mark_device_lost();
+        // Destroy only the device owned by this test and deliver its lost callback.
+        let device = &viewport.state.ctx.device;
+        device.destroy();
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
         for _ in 0..2 {
             session.registry.invalidate();
             assert!(viewport
