@@ -204,6 +204,27 @@ CPython extension reports an undefined Python symbol, preload the shared
 To exercise both output paths, image invalidation and nested script failure, run
 `scripts/test-headless.sh /path/to/patinae` with the raytracer available.
 
+To keep the same scene and GPU alive between requests on Linux or macOS, install
+the [IPC plugin](plugins/ipc/README.md) and start the host without a script:
+
+```sh
+socket_dir=$(mktemp -d)
+PATINAE_IPC_SOCKET="$socket_dir/control.sock" patinae --headless
+```
+
+Connect with the existing IPC protocol, send `Execute` requests, and use
+`WaitTask` for returned task IDs. Reconnecting retains the scene. `Quit`
+replies with `Closing` and releases the listener. An occupied socket path or
+a missing IPC plugin causes startup to fail. After a forced termination,
+use a fresh private directory or remove the old socket after confirming the
+previous process has stopped.
+
+PML `set_view` accepts PyMOL's 18 values directly. PML `get_view` and IPC
+`GetView` return the same convention. Positive signed FOV selects orthographic
+projection and negative signed FOV selects perspective. To replay an archived
+tuple printed by an older Patinae, use `set_view (...), format=native` with
+the original orthoscopic setting.
+
 ## Python And Notebooks
 
 The `patinae` Python package exposes a familiar command object for scripting,

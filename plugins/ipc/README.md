@@ -25,7 +25,9 @@ and alternative installation directories.
 Set `PATINAE_IPC_SOCKET` before starting Patinae. Without it, the plugin loads
 but leaves the server disabled. Use a short socket path with an existing parent
 directory and a separate path for each application instance. A bind failure is
-reported in the startup log.
+reported in the startup log. Use `patinae --headless` with the same socket environment
+to serve a persistent display-free session. This mode requires a successful bind.
+Startup preserves occupied paths, including sockets left by a killed process.
 
 ## Protocol quick start
 
