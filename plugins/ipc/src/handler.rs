@@ -530,6 +530,7 @@ impl MessageHandler for IpcMessageHandler {
             let Some(request) = self.server.poll() else {
                 break;
             };
+            ctx.poll_again = true;
             if let Some(response) = self.handle_request(&request, ctx) {
                 if let Err(e) = self.server.send(response) {
                     log::error!("Failed to send IPC response: {}", e);

@@ -157,6 +157,8 @@ pub enum PluginKeyAction {
 /// It provides read-only state access, message bus, deferred command
 /// execution, and dynamic command registration.
 pub struct PollContext<'a> {
+    /// Request another host poll after consuming external input.
+    pub poll_again: bool,
     /// Fatal executor failure reported by an adapter during this poll.
     pub executor_failure: Option<String>,
     /// Requested cancellations for work owned by this executor.
@@ -214,6 +216,7 @@ impl<'a> PollContext<'a> {
         panel_update_requested: &'a mut bool,
     ) -> Self {
         Self {
+            poll_again: false,
             executor_failure: None,
             task_cancellations: Vec::new(),
             shared,
@@ -1061,6 +1064,7 @@ unsafe extern "C" fn plugin_message_poll(
         let mut viewer_action_queue = Vec::new();
         let mut panel_update_requested = false;
         let mut executor_failure = None;
+        let mut poll_again = false;
 
         runtime.with_shared(|shared| {
             let mut ctx = PollContext::new(
@@ -1084,6 +1088,7 @@ unsafe extern "C" fn plugin_message_poll(
             );
             ctx.task_cancellations = task_cancellations;
             let result = with_message_handler(handle, |handler| handler.poll(&mut ctx));
+            poll_again = ctx.poll_again;
             executor_failure = ctx.executor_failure;
             result
         })?;
@@ -1114,6 +1119,7 @@ unsafe extern "C" fn plugin_message_poll(
             .collect();
 
         let output = WirePollOutput {
+            poll_again,
             executor_failure,
             wire_version: RUNTIME_WIRE_VERSION,
             messages: bus.drain_outbox(),
@@ -1141,6 +1147,15 @@ unsafe extern "C" fn plugin_message_poll(
             host_queries: host_query_queue,
             viewer_actions: viewer_action_queue,
         };
+        if poll_again {
+            // A named outer map lets older hosts ignore the optional hint.
+            #[derive(serde::Serialize)]
+            struct ActivePoll<'a> {
+                #[serde(flatten)]
+                output: &'a WirePollOutput,
+            }
+            return send_output(sink, sink_user_data, &ActivePoll { output: &output });
+        }
         send_output(sink, sink_user_data, &output)
     })
 }

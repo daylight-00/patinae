@@ -1020,6 +1020,9 @@ pub struct WirePollOutput {
     pub host_queries: Vec<WireHostQuery>,
     /// Portable viewer actions requested by the plugin.
     pub viewer_actions: Vec<WireViewerAction>,
+    /// External input was consumed and a follow-up poll may be useful.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub poll_again: bool,
 }
 
 /// Message delivery input.

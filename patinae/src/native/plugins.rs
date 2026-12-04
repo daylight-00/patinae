@@ -22,26 +22,28 @@ pub(crate) fn scene_generation(kernel: &AppKernel) -> u64 {
 }
 
 impl PluginPump<'_> {
-    pub(crate) fn poll(&mut self, viewport_size: (u32, u32)) {
+    pub(crate) fn poll(&mut self, viewport_size: (u32, u32)) -> bool {
+        let mut poll_again = false;
         // Drain ready acknowledgements without waiting for another host tick.
         // No wait or speculative polling: stop as soon as transport is empty.
         for pass in 0..self.kernel.tasks.config().batch_size {
-            self.poll_plugins_once(viewport_size, pass == 0);
+            poll_again |= self.poll_plugins_once(viewport_size, pass == 0);
             self.plugins.prepare_task_dispatch(self.kernel);
             if !self.plugins.has_ready_task_delivery() {
                 break;
             }
         }
+        poll_again
     }
 
-    fn poll_plugins_once(&mut self, viewport_size: (u32, u32), first_pass: bool) {
+    fn poll_plugins_once(&mut self, viewport_size: (u32, u32), first_pass: bool) -> bool {
         if self.plugins.plugin_count() == 0 {
-            return;
+            return false;
         }
 
         self.plugins.prepare_task_dispatch(self.kernel);
         let scene_generation = scene_generation(self.kernel);
-        {
+        let poll_again = {
             let gpu_device = self.renderer.as_ref().map(|r| r.gpu_device().as_ref());
             let gpu_queue = self.renderer.as_ref().map(|r| r.gpu_queue().as_ref());
             let kernel = &mut *self.kernel;
@@ -65,11 +67,11 @@ impl PluginPump<'_> {
                 tasks: Some(&kernel.tasks),
             };
             if first_pass {
-                self.plugins.poll_all(&shared, &mut kernel.bus);
+                self.plugins.poll_all(&shared, &mut kernel.bus)
             } else {
-                self.plugins.poll_task_deliveries(&shared, &mut kernel.bus);
+                self.plugins.poll_task_deliveries(&shared, &mut kernel.bus)
             }
-        }
+        };
 
         let rc = self
             .renderer
@@ -118,5 +120,6 @@ impl PluginPump<'_> {
             self.plugins.invalidate_panel_ui();
         }
         self.plugins.apply_hotkey_changes();
+        poll_again
     }
 }

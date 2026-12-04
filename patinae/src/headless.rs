@@ -93,6 +93,7 @@ pub(crate) fn run(path: Option<&Path>) -> Result<(), Box<dyn std::error::Error>>
         }
         None
     };
+    let mut idle_ms = 1;
     let mut active_theme = None;
     loop {
         let theme = kernel.session.settings.ui.theme;
@@ -103,7 +104,7 @@ pub(crate) fn run(path: Option<&Path>) -> Result<(), Box<dyn std::error::Error>>
             kernel.sync_clear_color(bg.to_array());
             active_theme = Some(theme);
         }
-        PluginPump {
+        let plugin_active = PluginPump {
             kernel: &mut kernel,
             plugins: &mut plugins,
             renderer: Some(&mut renderer),
@@ -133,9 +134,13 @@ pub(crate) fn run(path: Option<&Path>) -> Result<(), Box<dyn std::error::Error>>
                 };
             }
         }
-        if !progressed {
-            let idle_ms = if root.is_some() { 1 } else { 10 };
+        if progressed || plugin_active {
+            idle_ms = 1;
+        } else {
             std::thread::sleep(Duration::from_millis(idle_ms));
+            if root.is_none() {
+                idle_ms = (idle_ms * 2).min(16);
+            }
         }
     }
 }
