@@ -94,15 +94,19 @@ impl PluginHost {
                 })
     }
 
-    pub fn poll_all(&mut self, shared: &SharedContext<'_>, bus: &mut MessageBus) {
-        self.poll_plugins(shared, bus, true);
+    pub fn poll_all(&mut self, shared: &SharedContext<'_>, bus: &mut MessageBus) -> bool {
+        self.poll_plugins(shared, bus, true)
     }
 
     /// Deliver queued task replies within the current host tick.
     ///
     /// Extra delivery passes must not advance idle stream expiry counters.
-    pub fn poll_task_deliveries(&mut self, shared: &SharedContext<'_>, bus: &mut MessageBus) {
-        self.poll_plugins(shared, bus, false);
+    pub fn poll_task_deliveries(
+        &mut self,
+        shared: &SharedContext<'_>,
+        bus: &mut MessageBus,
+    ) -> bool {
+        self.poll_plugins(shared, bus, false)
     }
 
     fn poll_plugins(
@@ -110,7 +114,8 @@ impl PluginHost {
         shared: &SharedContext<'_>,
         bus: &mut MessageBus,
         advance_idle: bool,
-    ) {
+    ) -> bool {
+        let mut poll_again = false;
         self.process_panel_events(shared, bus);
 
         let poll_shared = poll_shared_input_from_context(shared);
@@ -171,6 +176,7 @@ impl PluginHost {
             run_triggered_hotkeys(plugin, &triggered, &mut ctx);
 
             poll_handler(plugin, &mut ctx);
+            poll_again |= ctx.poll_again;
             if ctx.executor_failure.is_some() {
                 plugin.faulted = true;
             }
@@ -231,6 +237,7 @@ impl PluginHost {
             self.bump_panel_ui_generation();
         }
         self.ensure_single_active_per_placement();
+        poll_again
     }
 
     pub fn handle_hotkey(&mut self, binding: KeyBinding, bus: &mut MessageBus) -> bool {

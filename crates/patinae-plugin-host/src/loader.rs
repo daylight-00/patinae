@@ -1697,7 +1697,7 @@ impl AbiMessageHandlerProxy {
     }
 
     fn poll_inner(&mut self, ctx: &mut PollContext<'_>) -> Result<(), String> {
-        let input = poll_input_from_context(ctx)?;
+        let input = poll_input_from_context(ctx);
         let callback = self.vtable.poll.ok_or("plugin poll callback was null")?;
         let output: WirePollOutput =
             invoke_runtime("message poll", &input, |slice, sink, user_data| {
@@ -1904,7 +1904,7 @@ impl AbiHotkeyProxy {
     }
 
     fn invoke(&self, ctx: &mut PollContext<'_>) -> Result<(), String> {
-        let input = poll_input_from_context(ctx)?;
+        let input = poll_input_from_context(ctx);
         let callback = self
             .vtable
             .invoke
@@ -5940,10 +5940,12 @@ fn dynamic_settings_to_wire(
         .collect()
 }
 
-fn poll_input_from_context(ctx: &PollContext<'_>) -> Result<WirePollInput, String> {
-    Ok(WirePollInput {
+fn poll_input_from_context<'a>(
+    ctx: &PollContext<'a>,
+) -> WirePollInput<&'a wire::WirePollSharedInput> {
+    WirePollInput {
         task_cancellations: ctx.task_cancellations.clone(),
-        shared: ctx.poll_shared.clone(),
+        shared: ctx.poll_shared,
         command_results: ctx.command_results.to_vec(),
         host_query_results: ctx.host_query_results.to_vec(),
         task_invocations: ctx.task_invocations.to_vec(),
@@ -5952,11 +5954,12 @@ fn poll_input_from_context(ctx: &PollContext<'_>) -> Result<WirePollInput, Strin
             .iter()
             .map(|path| path.to_string_lossy().into_owned())
             .collect(),
-    })
+    }
 }
 
 fn apply_poll_output(ctx: &mut PollContext<'_>, output: WirePollOutput) -> Result<(), String> {
     validate_runtime_wire_version(output.wire_version)?;
+    ctx.poll_again |= output.poll_again;
     if let Some(error) = output.executor_failure {
         ctx.fail_executor(error);
     }
