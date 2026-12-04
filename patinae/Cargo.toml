@@ -12,7 +12,8 @@ name = "patinae"
 path = "src/main.rs"
 
 [features]
-default = ["gui", "headless"]
+default = ["full"]
+full = ["gui", "headless"]
 gui = ["dep:slint", "dep:slint-build", "dep:webbrowser", "dep:copypasta", "dep:rfd", "dep:ab_glyph", "dep:pulldown-cmark", "dep:objc2", "dep:objc2-app-kit", "dep:raw-window-handle"]
 headless = []
 
