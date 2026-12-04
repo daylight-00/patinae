@@ -108,6 +108,7 @@ export default {
           case "count_atoms": result = wasm.count_atoms(p.selection || "all"); break;
           case "get_names": result = wasm.get_object_names(); break;
           case "get_label": result = wasm.get_label_object(String(p.name || "")); break;
+          case "get_view": result = Array.from(wasm.get_view()); break;
           case "get_movie_state": result = wasm.get_movie_state(); break;
           case "update_animations":
             wasm.update_animations(Number(p.dt || 0));

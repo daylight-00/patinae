@@ -112,3 +112,14 @@ contains the external scripting interface that uses this integration.
   means the client and server protocol versions differ.
 - Being listed by `capabilities plugins` confirms library loading, but does
   not confirm a successful socket bind. Check the startup log and socket path.
+
+### Camera compatibility
+
+Protocol v2 keeps the 18-number `GetView` response shape. Camera translation
+now uses PyMOL's sign convention. The last value is the signed field of view,
+positive for orthographic projection and negative for perspective. Clients
+that interpret these values directly must account for both changes.
+
+Pass a current tuple to `set_view` as returned. To replay a tuple from an older
+Patinae host, restore the original orthoscopic setting and send
+`set_view (...), format=native`. Stored v2 tuples carry no convention marker.

@@ -25,3 +25,21 @@ def test_native_color_rejects_invalid_input():
         Color.from_hex("not-a-color")
     with pytest.raises(OverflowError):
         Color.from_rgb8(256, 0, 0)
+
+
+def test_camera_roundtrip_preserves_projection_and_previous_native_tuple():
+    from patinae import Cmd
+    from patinae._patinae import _create_standalone_backend
+
+    cmd = Cmd(_create_standalone_backend())
+    pose = (0, 1, 0, -1, 0, 0, 0, 0, 1, 2, -1, -30, 1, 0, 1, 3, 70)
+    for angle in (25, -25):
+        view = pose + (angle,)
+        cmd.set_view(view)
+        assert cmd.get_view() == view
+        legacy = pose[:9] + (-2, 1, 30) + pose[12:] + (abs(angle),)
+        cmd.set_view(legacy, format="native")
+        assert cmd.get_view() == view
+    with pytest.raises(ValueError, match="18"):
+        cmd.set_view((1, 2))
+    assert cmd.get_view() == view

@@ -418,6 +418,13 @@ impl PluginBackend {
             .load(Ordering::Acquire)
     }
 
+    fn get_view(&self) -> PyResult<[f32; 18]> {
+        match self.host_request(HostBridgeRequestKind::GetView)? {
+            HostBridgeValue::View(view) => Ok(view),
+            _ => Err(unexpected_host_result_error()),
+        }
+    }
+
     /// Get the latest host movie state snapshot as a Python dict.
     fn get_movie_state(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let state = self.shared.lock().unwrap();

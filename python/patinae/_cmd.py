@@ -110,6 +110,19 @@ class Cmd:
     # Viewing
     # =====================================================================
 
+    def get_view(self):
+        """Return the current camera as a PyMOL-compatible 18-float tuple."""
+        return tuple(self._backend.get_view())
+
+    def set_view(self, view, *, format="pymol", wait=True):
+        """Apply a command view. Use format="native" for archived Patinae tuples."""
+        if format not in ("pymol", "native"):
+            raise ValueError("format must be pymol or native")
+        values = tuple(float(value) for value in view)
+        if len(values) != 18:
+            raise ValueError("set_view requires 18 numbers")
+        return self._execute(f"set_view {values}, format={format}", wait=wait)
+
     def zoom(self, selection="all", buffer=0.0, complete=0, *, wait=True):
         """Zoom to a selection."""
         return self._execute(f"zoom {selection}, {buffer}, {complete}", wait=wait)
