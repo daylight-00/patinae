@@ -485,6 +485,14 @@ impl PythonHandler {
                 );
                 ctx.wait_task(wire_id, task_id, parent, timeout_ms);
             }
+            HostBridgeRequestKind::GetView => {
+                let view = ctx
+                    .poll_shared
+                    .camera
+                    .current_view()
+                    .pymol_command_view(ctx.poll_shared.settings.ui.orthoscopic);
+                bridge.complete(request.id, Ok(HostBridgeValue::View(view)));
+            }
             HostBridgeRequestKind::SetViewportImage { image } => {
                 let Some(task_id) = parent else {
                     bridge.complete(

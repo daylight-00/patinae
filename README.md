@@ -221,8 +221,9 @@ a missing IPC plugin causes startup to fail. After a forced termination,
 use a fresh private directory or remove the old socket after confirming the
 previous process has stopped.
 
-PML `set_view` accepts PyMOL's 18 values directly. PML `get_view` and IPC
-`GetView` return the same convention. Positive signed FOV selects orthographic
+PML `set_view` accepts PyMOL's 18 values directly. PML `get_view`, IPC
+`GetView`, and Python `cmd.get_view()` use the same convention. The Python
+result is an 18-float tuple accepted by `cmd.set_view(view)`. Positive signed FOV selects orthographic
 projection and negative signed FOV selects perspective. To replay an archived
 tuple printed by an older Patinae, use `set_view (...), format=native` with
 the original orthoscopic setting.
