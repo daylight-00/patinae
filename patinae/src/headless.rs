@@ -5,6 +5,7 @@ use std::time::Duration;
 use patinae_cmd::tasks::TaskOutcomeStatus;
 use patinae_framework::{kernel::AppKernel, message::AppMessage};
 use patinae_plugin_host::{PluginDiscovery, PluginHost, PluginLoadSession};
+use patinae_settings::SettingEnum as _;
 
 use crate::native::{gpu, plugins::PluginPump, renderer::NativeRenderer};
 
@@ -55,7 +56,16 @@ pub(crate) fn run(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let [root] = receipt.task_ids.as_slice() else {
         return Err("script did not start a root task".into());
     };
+    let mut active_theme = None;
     loop {
+        let theme = kernel.session.settings.ui.theme;
+        if active_theme != Some(theme) {
+            // With no native window, System uses the desktop's dark fallback.
+            kernel.session.palette = patinae_color::ThemedPalette::by_name(theme.name());
+            let bg = kernel.session.palette.viewport_bg;
+            kernel.sync_clear_color(bg.to_array());
+            active_theme = Some(theme);
+        }
         PluginPump {
             kernel: &mut kernel,
             plugins: &mut plugins,

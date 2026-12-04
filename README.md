@@ -171,7 +171,9 @@ Install the matching raytracer using the [native plugin instructions](plugins/RE
 then run `patinae --headless batch.pml`. For a desktop-only build, use
 `--no-default-features --features gui`. A batch reuses one native GPU device
 across its commands. Relative structure and output paths use the working
-directory. The logical viewport defaults to 1024 × 768.
+directory. The logical viewport defaults to 1024 × 768. The system theme uses
+the dark palette without a window. Set the same theme or explicit `bg_color`
+in both modes when comparing captures.
 
 ```pml
 load protein.cif, sample

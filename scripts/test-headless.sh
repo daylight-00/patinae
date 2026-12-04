@@ -41,12 +41,18 @@ orient sample
 png reference-front.png, 256, 192
 turn y, 55
 png reference-side.png, 256, 192
+set theme, light
+set opaque_background, 1
+png themed.png, 256, 192
+bg_color 0xFAF9F5
+png explicit.png, 256, 192
 PML
 "$binary" --headless reference.pml
 cmp front.png repeated.png
 cmp turned-ray.png direct.png
 cmp turned-raster.png reference-side.png
 cmp replacement.png reference-front.png
+cmp themed.png explicit.png
 if cmp -s front.png turned-ray.png; then
     echo 'The ray image did not change after rotating the asymmetric scene' >&2
     exit 1
