@@ -69,6 +69,17 @@ def run(binary, work):
                                             "ray 160, 120, 1", "png second.png"], 13):
                     assert "Ok" in exchange(stream, {"type": "Execute", "id": i, "command": command})["result"]
                 assert (work / "first.png").read_bytes() == (work / "second.png").read_bytes()
+                # Rotated, off-axis PyMOL view with the same scene in both projections.
+                pose = [0, 1, 0, -1, 0, 0, 0, 0, 1, 1, -1, -20, 1, 0, 0, 10, 40]
+                for idx, fov in enumerate((35, -35)):
+                    values = pose + [fov]
+                    i = 20 + idx * 4
+                    command = "set_view (" + ", ".join(map(str, values)) + ")"
+                    assert "Ok" in exchange(stream, {"type": "Execute", "id": i, "command": command})["result"]
+                    assert exchange(stream, {"type": "GetView", "id": i+1})["value"] == values
+                    assert "Ok" in exchange(stream, {"type": "Execute", "id": i+2, "command": "ray 160, 120, 1"})["result"]
+                    assert "Ok" in exchange(stream, {"type": "Execute", "id": i+3, "command": f"png view-{idx}.png"})["result"]
+                assert (work / "view-0.png").read_bytes() != (work / "view-1.png").read_bytes()
                 assert exchange(stream, {"type": "Quit"})["type"] == "Closing"
             assert proc.wait(timeout=10) == 0
             assert not path.exists()
