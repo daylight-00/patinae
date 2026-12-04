@@ -42,6 +42,8 @@ pub struct RaytraceParams {
     pub proj_inv_matrix: [[f32; 4]; 4],
     /// Camera position in world space
     pub camera_pos: [f32; 4],
+    /// Near and far distances along the camera axis.
+    pub clip_planes: [f32; 2],
     /// Raytracing settings
     pub settings: RaytraceSettings,
 }
@@ -77,6 +79,7 @@ impl RaytraceParams {
                 [0.0, 0.0, 1.0, 0.0],
                 [0.0, 0.0, 0.0, 1.0],
             ],
+            clip_planes: [0.0, 1e30],
             camera_pos: [0.0, 0.0, 10.0, 1.0],
             settings: RaytraceSettings::default(),
         }

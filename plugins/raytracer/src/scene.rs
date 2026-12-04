@@ -194,7 +194,7 @@ fn extract_camera_matrices(
 }
 
 // ---------------------------------------------------------------------------
-// Scene raytracing (mutable viewer — sets camera aspect temporarily)
+// Scene raytracing
 // ---------------------------------------------------------------------------
 
 pub(crate) fn raytrace_scene(
@@ -215,14 +215,18 @@ pub(crate) fn raytrace_scene(
         ray,
     );
 
-    // Camera matrices — temporarily set aspect ratio for the output dimensions
-    let camera = viewer.camera_mut();
-    let original_aspect = camera.aspect();
-    camera.set_aspect(final_width as f32 / final_height as f32);
-    let cam = extract_camera_matrices(camera.view_matrix(), camera.projection_matrix());
-    camera.set_aspect(original_aspect);
-
-    let params = RaytraceParams::new(final_width, final_height)
+    let view = viewer.camera().current_view();
+    let projection = if viewer.settings().ui.orthoscopic {
+        patinae_scene::Projection::Orthographic
+    } else {
+        patinae_scene::Projection::Perspective
+    };
+    let aspect = final_width as f32 / final_height as f32;
+    let cam = extract_camera_matrices(
+        view.view_matrix(),
+        view.projection_matrix(aspect, projection),
+    );
+    let mut params = RaytraceParams::new(final_width, final_height)
         .with_antialias(antialias)
         .with_camera(
             cam.view,
@@ -232,6 +236,7 @@ pub(crate) fn raytrace_scene(
             cam.camera_pos,
         )
         .with_settings(rt_settings);
+    params.clip_planes = [view.clip_front, view.clip_back];
 
     let snapshot = viewer
         .open_render_artifact_snapshot()

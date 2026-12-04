@@ -32,8 +32,8 @@ pub struct RaytraceUniforms {
     pub reflect: f32,
     pub specular: f32,
     pub shininess: f32,
-    pub _pad_light1: f32,
-    pub _pad_light2: f32,
+    pub clip_near: f32,
+    pub clip_far: f32,
     pub _pad_light3: f32,
 
     // Background
@@ -114,8 +114,8 @@ impl RaytraceUniforms {
             reflect: settings.reflect,
             specular: settings.specular,
             shininess: settings.shininess,
-            _pad_light1: 0.0,
-            _pad_light2: 0.0,
+            clip_near: params.clip_planes[0],
+            clip_far: params.clip_planes[1],
             _pad_light3: 0.0,
             bg_color: settings.bg_color,
             fog_start: settings.fog_start,
