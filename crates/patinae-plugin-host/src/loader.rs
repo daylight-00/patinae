@@ -5911,6 +5911,7 @@ fn poll_input_from_context(ctx: &PollContext<'_>) -> Result<WirePollInput, Strin
 
 fn apply_poll_output(ctx: &mut PollContext<'_>, output: WirePollOutput) -> Result<(), String> {
     validate_runtime_wire_version(output.wire_version)?;
+    ctx.poll_again |= output.poll_again;
     if let Some(error) = output.executor_failure {
         ctx.fail_executor(error);
     }
