@@ -25,6 +25,13 @@ snapshot = tasks.wait(task_id, timeout=30)
 `tasks.list(**filters)` lists retained tasks; `tasks.cancel(task_id)` requests
 cancellation. A wait timeout does not cancel the task.
 
+## Camera views
+
+`cmd.get_view()` returns an 18-float PyMOL view. Pass it to
+`cmd.set_view(view)` to restore the camera and projection. To replay an older
+Patinae tuple, set its original orthoscopic setting first and use
+`cmd.set_view(view, format="native")`.
+
 ## Jupyter Widget
 
 The package includes an [anywidget](https://anywidget.dev/)-based widget for interactive visualization in notebooks. Works in JupyterLab, Jupyter Notebook, VS Code, and Google Colab.
@@ -54,10 +61,3 @@ Features:
 ## License
 
 BSD-3-Clause
-
-### Camera views
-
-`cmd.get_view()` returns an 18-float PyMOL view. Pass it to
-`cmd.set_view(view)` to restore the camera and projection. To replay an older
-Patinae tuple, set its original orthoscopic setting first and use
-`cmd.set_view(view, format="native")`.
