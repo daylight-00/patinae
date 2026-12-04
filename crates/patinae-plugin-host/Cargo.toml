@@ -10,7 +10,6 @@ description = "Runtime plugin host for Patinae frontends"
 
 [dependencies]
 ahash = { workspace = true }
-image = { workspace = true }
 libloading = { workspace = true }
 log = { workspace = true }
 patinae-cmd = { workspace = true }
@@ -29,6 +28,7 @@ wgpu = { workspace = true }
 libc = "0.2"
 
 [dev-dependencies]
+image = { workspace = true }
 tempfile = "3"
 pollster = "0.4"
 serde_json = { workspace = true }

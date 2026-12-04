@@ -100,11 +100,8 @@ impl CaptureRenderer for NativeRenderer {
         let rgba = image
             .read_rgba(&self.state.ctx.device, &self.state.ctx.queue)
             .map_err(|error| ViewerError::capture_error(error.to_string()))?;
-        let buffer = image::RgbaImage::from_raw(image.width, image.height, rgba)
-            .ok_or_else(|| ViewerError::capture_error("RgbaImage::from_raw size mismatch"))?;
-        buffer
-            .save_with_format(path, image::ImageFormat::Png)
-            .map_err(|error| ViewerError::capture_error(format!("PNG encode failed: {error}")))?;
+        patinae_render::capture::save_rgba_png(path, image.width, image.height, &rgba)
+            .map_err(|e| ViewerError::capture_error(e.to_string()))?;
         Ok(Some((image.width, image.height)))
     }
 

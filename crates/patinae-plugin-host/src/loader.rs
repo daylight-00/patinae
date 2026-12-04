@@ -3240,16 +3240,9 @@ impl<'a> HostCommandRuntimeState<'a> {
         for (buffer, size, png) in readbacks {
             if let Some((path, width, height)) = png {
                 with_mapped_readback(device, buffer, size, |rgba| {
-                    image::save_buffer_with_format(
-                        &path,
-                        rgba,
-                        width,
-                        height,
-                        image::ColorType::Rgba8,
-                        image::ImageFormat::Png,
-                    )
-                    .map_err(|e| format!("Failed to save PNG {}: {e}", path.display()))
-                })??;
+                    patinae_render::capture::save_rgba_png(&path, width, height, rgba)
+                        .map_err(|e| e.to_string())
+                })?;
             } else {
                 bytes.push(map_readback_buffer(device, buffer, size)?);
             }
@@ -4821,14 +4814,14 @@ fn map_readback_buffer(
     buffer: wgpu::Buffer,
     size: u64,
 ) -> Result<Vec<u8>, String> {
-    with_mapped_readback(device, buffer, size, <[u8]>::to_vec)
+    with_mapped_readback(device, buffer, size, |bytes| Ok(bytes.to_vec()))
 }
 
 fn with_mapped_readback<T>(
     device: &wgpu::Device,
     buffer: wgpu::Buffer,
     size: u64,
-    read: impl FnOnce(&[u8]) -> T,
+    read: impl FnOnce(&[u8]) -> Result<T, String>,
 ) -> Result<T, String> {
     let slice = buffer.slice(0..size);
     let (tx, rx) = std::sync::mpsc::channel();
@@ -4850,7 +4843,7 @@ fn with_mapped_readback<T>(
     let result = read(&mapped);
     drop(mapped);
     buffer.unmap();
-    Ok(result)
+    result
 }
 
 fn wgpu_buffer_usage(usage: GpuBufferUsage) -> Result<wgpu::BufferUsages, String> {

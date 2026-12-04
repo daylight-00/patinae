@@ -72,3 +72,13 @@ if "$binary" --headless parent.pml || test -e unreachable.png; then
     echo 'Expected the nested script failure to stop the batch' >&2
     exit 1
 fi
+if [[ -c /dev/full ]]; then
+    ln -s /dev/full write-failure.png
+    for output in 'ray 8, 8, 1, write-failure.png' 'png write-failure.png, 8, 8' $'ray 8, 8, 1\npng write-failure.png'; do
+        printf '%s\n' 'load sample.xyz, sample' 'show spheres' 'orient' "$output" > write-failure.pml
+        if "$binary" --headless write-failure.pml; then
+            echo 'A failed PNG write was reported as successful' >&2
+            exit 1
+        fi
+    done
+fi
