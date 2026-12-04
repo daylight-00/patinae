@@ -66,6 +66,50 @@ impl SceneView {
         Self::default()
     }
 
+    /// PyMOL's 18-number command view, distinct from the 25-number session format.
+    pub fn pymol_command_view(&self, orthoscopic: bool) -> [f32; 18] {
+        let r = &self.rotation.data;
+        [
+            r[0],
+            r[1],
+            r[2],
+            r[4],
+            r[5],
+            r[6],
+            r[8],
+            r[9],
+            r[10],
+            -self.position.x,
+            -self.position.y,
+            -self.position.z,
+            self.origin.x,
+            self.origin.y,
+            self.origin.z,
+            self.clip_front,
+            self.clip_back,
+            if orthoscopic { self.fov } else { -self.fov },
+        ]
+    }
+
+    /// Apply model-view translation, rotation and clipping. Returns the projection flag.
+    pub fn apply_pymol_command_view(&mut self, v: [f32; 18]) -> bool {
+        let mut rotation = Mat4::new_identity();
+        for col in 0..3 {
+            rotation.data[4 * col..4 * col + 3].copy_from_slice(&v[3 * col..3 * col + 3]);
+        }
+        self.rotation = rotation;
+        self.position = Vec3::new(-v[9], -v[10], -v[11]);
+        self.origin = Vec3::new(v[12], v[13], v[14]);
+        self.clip_front = v[15];
+        self.clip_back = v[16];
+        // Old PyMOL views use a projection flag alone. In newer views the
+        // magnitude is the FOV and positive angles indicate orthographic.
+        if v[17] <= -1.0 || v[17] > 1.0 {
+            self.fov = v[17].abs();
+        }
+        v[17] > 0.5
+    }
+
     /// Convert to PSE-compatible 25-float array
     pub fn to_pymol_array(&self) -> [f32; 25] {
         let mut arr = [0.0f32; 25];
