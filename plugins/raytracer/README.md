@@ -55,6 +55,15 @@ Level 2 renders at twice the width and height before downsampling; level 4
 requires sixteen times the output pixel count. Use positive dimensions and
 reduce resolution or supersampling when GPU memory is limited.
 
+### Native PNG export
+
+The raytracer declares `GPU_PNG_EXPORT` for the entire `ray` command, including
+renders without a filename. Install a host that supports this capability.
+With `ray width=4097, height=4096, antialias=1, filename=output.png`, the
+host writes the final GPU buffer directly to PNG and preserves the current
+viewport image. Both direct export and `ray` followed by `png` support images
+larger than the plugin message limit, subject to GPU resource limits.
+
 ## Settings
 
 Use Patinae's `set` and `get` commands. Settings take effect on the next render:
@@ -116,12 +125,3 @@ result also warrants checking which objects and representations are visible.
 - [panel.rs](src/panel.rs): rendering panel.
 - [artifact_gpu](src/artifact_gpu): native renderer artifact processing and GPU work.
 - [shaders](src/shaders): ray tracing, edge detection, and compositing.
-
-### Native PNG export
-
-The raytracer declares `GPU_PNG_EXPORT` for the entire `ray` command, including
-renders without a filename. Install a host that supports this capability.
-With `ray width=4097, height=4096, antialias=1, filename=output.png`, the
-host writes the final GPU buffer directly to PNG and preserves the current
-viewport image. Both direct export and `ray` followed by `png` support images
-larger than the plugin message limit, subject to GPU resource limits.
