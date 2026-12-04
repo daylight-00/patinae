@@ -27,6 +27,7 @@ png turned-raster.png, 256, 192
 ray 256, 192, 1
 png turned-ray.png
 ray 256, 192, 1, direct.png
+ray 191, 127, 2, smaller.dat
 png after-direct.png
 ray 191, 127, 2
 png smaller-viewport.png
@@ -71,6 +72,7 @@ PML
 cmp front.png repeated.png
 cmp turned-ray.png direct.png
 cmp turned-ray.png after-direct.png
+cmp smaller.png smaller-viewport.png
 cmp turned-raster.png reference-side.png
 cmp replacement.png reference-front.png
 cmp themed.png explicit.png
@@ -86,4 +88,14 @@ printf '@broken.pml\n' > parent.pml
 if "$binary" --headless parent.pml || test -e unreachable.png; then
     echo 'Expected the nested script failure to stop the batch' >&2
     exit 1
+fi
+if [[ -c /dev/full ]]; then
+    ln -s /dev/full write-failure.png
+    for output in 'ray 8, 8, 1, write-failure.png' 'png write-failure.png, 8, 8' $'ray 8, 8, 1\npng write-failure.png'; do
+        printf '%s\n' 'load sample.xyz, sample' 'show spheres' 'orient' "$output" > write-failure.pml
+        if "$binary" --headless write-failure.pml; then
+            echo 'A failed PNG write was reported as successful' >&2
+            exit 1
+        fi
+    done
 fi

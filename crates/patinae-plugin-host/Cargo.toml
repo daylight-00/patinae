@@ -28,6 +28,7 @@ wgpu = { workspace = true }
 libc = "0.2"
 
 [dev-dependencies]
+image = { workspace = true }
 tempfile = "3"
 pollster = "0.4"
 serde_json = { workspace = true }

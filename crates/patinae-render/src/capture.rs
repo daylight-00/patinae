@@ -47,22 +47,30 @@ pub fn capture_straight_rgba(
     readback.take_mapped_straight_rgba()
 }
 
-/// Write straight-alpha RGBA8 pixels as a PNG.
+/// Write tightly packed straight-alpha RGBA8. Report errors from the final
+/// buffered write before the caller acknowledges a successful capture.
 pub fn save_rgba_png(
     path: &Path,
     width: u32,
     height: u32,
     rgba: &[u8],
 ) -> Result<(), CaptureError> {
-    image::save_buffer_with_format(
-        path,
-        rgba,
-        width,
-        height,
-        image::ColorType::Rgba8,
-        image::ImageFormat::Png,
-    )
-    .map_err(|e| CaptureError::Image(format!("PNG encode failed: {e}")))
+    use image::ImageEncoder;
+    use std::io::{BufWriter, Write};
+
+    let bytes = crate::required_rgba_bytes(width, height)
+        .map_err(|e| CaptureError::Image(e.to_string()))?;
+    if bytes != rgba.len() as u64 {
+        return Err(CaptureError::Image(
+            "RGBA byte count does not match image dimensions".into(),
+        ));
+    }
+    let error = |e: std::io::Error| CaptureError::Image(format!("{}: {e}", path.display()));
+    let mut writer = BufWriter::new(std::fs::File::create(path).map_err(error)?);
+    image::codecs::png::PngEncoder::new(&mut writer)
+        .write_image(rgba, width, height, image::ExtendedColorType::Rgba8)
+        .map_err(|e| CaptureError::Image(format!("{}: {e}", path.display())))?;
+    writer.flush().map_err(error)
 }
 
 /// Render `input` headlessly and return tightly packed premultiplied RGBA8 bytes.

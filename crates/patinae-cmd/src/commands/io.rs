@@ -1880,15 +1880,23 @@ impl Command for PngCommand {
             // Export stored viewport image overlay
             #[cfg(feature = "native-io")]
             {
-                use image::RgbaImage;
+                use std::io::{BufWriter, Write};
 
-                let img = RgbaImage::from_raw(vp_img.width, vp_img.height, vp_img.data.clone())
-                    .ok_or_else(|| {
-                        CmdError::execution("Invalid viewport image data".to_string())
+                let img = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(
+                    vp_img.width,
+                    vp_img.height,
+                    vp_img.data.as_slice(),
+                )
+                .ok_or_else(|| CmdError::execution("Invalid viewport image data"))?;
+                let error = |e: std::io::Error| {
+                    CmdError::execution(format!("Failed to save {}: {e}", path.display()))
+                };
+                let mut writer = BufWriter::new(std::fs::File::create(&path).map_err(error)?);
+                img.write_to(&mut writer, image::ImageFormat::Png)
+                    .map_err(|e| {
+                        CmdError::execution(format!("Failed to save {}: {e}", path.display()))
                     })?;
-
-                img.save(&path)
-                    .map_err(|e| CmdError::execution(format!("Failed to save PNG: {}", e)))?;
+                writer.flush().map_err(error)?;
 
                 if !quiet {
                     ctx.print(&format!(" ({}x{})", vp_img.width, vp_img.height));

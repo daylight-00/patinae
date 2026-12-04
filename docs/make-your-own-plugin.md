@@ -464,12 +464,20 @@ Important command requirements:
 | `DISPLAYED_GEOMETRY` | Renderer-neutral visible primitives, possibly spooled if large |
 | `TRACE_GEOMETRY_STREAM` | Compact ray/trace-friendly geometry chunks |
 | `GPU_COMMANDS` | Host-executed portable GPU callbacks |
+| `GPU_PNG_EXPORT` | `SaveRgbaPng` in a GPU batch, in combination with `GPU_COMMANDS` |
 | `RENDER_ARTIFACTS` | Renderer-owned GPU artifact handles for the current frame |
 
-`plugins/raytracer` requests
-`GPU_COMMANDS.union(CommandRuntimeRequirements::RENDER_ARTIFACTS)` for the ray
-command because it consumes renderer buffers and dispatches GPU work. It does
-not request `FULL_SESSION`.
+The raytracer requests `GPU_COMMANDS`, `RENDER_ARTIFACTS` and
+`GPU_PNG_EXPORT`. Append `GpuBatchCommand::SaveRgbaPng` after the dispatch that
+produces tightly packed, top-to-bottom RGBA8 in a `COPY_SRC` buffer. The host
+takes the pixels at that position in the batch and finishes writing the file
+before returning. Only explicit `ReadBuffer` operations add entries to the
+batch reply. PNG export preserves the current viewport image.
+
+The new requirement bit and batch command extend the existing wire format.
+Plugins that use existing operations can still run on the new host. A host
+that predates GPU PNG export rejects a command declaring its requirement at
+registration.
 
 ## Handle scripts and file formats
 
