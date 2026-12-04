@@ -622,9 +622,9 @@ impl Command for GetViewCommand {
         output.push_str("set_view (\\\n");
 
         let values = view.pymol_command_view(ctx.viewer.settings().ui.orthoscopic);
-        for (index, row) in values.chunks_exact(3).enumerate() {
+        for (index, [x, y, z]) in values.as_chunks::<3>().0.iter().enumerate() {
             let end = if index == 5 { " )\n" } else { ",\\\n" };
-            output.push_str(&format!("  {}, {}, {}{end}", row[0], row[1], row[2]));
+            output.push_str(&format!("  {x}, {y}, {z}{end}"));
         }
 
         output.push_str("### cut above here and paste into the command line ###");
