@@ -1,6 +1,10 @@
 //! Embedded WGSL sources for the raytracer plugin.
 
-pub(crate) const RAYTRACE: &str = include_str!("shaders/raytrace.wgsl");
+pub(crate) const RAYTRACE: &str = concat!(
+    include_str!("shaders/primary_ray.wgsl"),
+    "\n",
+    include_str!("shaders/raytrace.wgsl")
+);
 pub(crate) const EDGE_DETECT: &str = include_str!("shaders/edge_detect.wgsl");
 pub(crate) const COMPOSITE: &str = include_str!("shaders/composite.wgsl");
 pub(crate) const STANDALONE_DOWNSAMPLE: &str = include_str!("shaders/downsample_texture.wgsl");
@@ -19,8 +23,11 @@ const ARTIFACT_FINALIZE_STREAMING_METADATA: &str =
     include_str!("shaders/artifacts/finalize_streaming_metadata.wgsl");
 
 const ARTIFACT_BVH: &str = include_str!("shaders/artifacts/bvh.wgsl");
-const ARTIFACT_RAYTRACE_OUTPUT_BUFFER: &str =
-    include_str!("shaders/artifacts/raytrace_output_buffer.wgsl");
+const ARTIFACT_RAYTRACE_OUTPUT_BUFFER: &str = concat!(
+    include_str!("shaders/primary_ray.wgsl"),
+    "\n",
+    include_str!("shaders/artifacts/raytrace_output_buffer.wgsl")
+);
 pub(crate) const ARTIFACT_DOWNSAMPLE: &str = include_str!("shaders/artifacts/downsample.wgsl");
 
 const INCLUDE_ARTIFACT_COLOR: &str = "// {{INCLUDE_ARTIFACT_COLOR}}";

@@ -81,10 +81,7 @@ pub fn frame_uniforms_from_camera(
     // before forming view_proj / view_inv.
     let view_cols = mat4_to_cols(&view);
     let proj_cols = mat4_to_cols(&proj);
-    let view_inv_cols = view
-        .inverse()
-        .map(|m| mat4_to_cols(&m))
-        .unwrap_or(view_cols);
+    let view_inv_cols = mat4_to_cols(&scene_view.inverse_view_matrix());
     // `lin_alg::Mat4::inverse` does not preserve the projective `w` row for
     // this column-major perspective matrix. Use the closed-form inverse of
     // the projection shapes produced by `SceneView::projection_matrix` so
