@@ -68,6 +68,33 @@ def run(binary, work):
                 state = exchange(stream, {"type": "WaitTask", "id": 10, "task_id": task, "timeout_ms": 5000})
                 assert state["result"]["Ok"]["state"] == "failed", state
                 assert "sample" in exchange(stream, {"type": "GetNames", "id": 11})["value"]
+                view = exchange(stream, {"type": "GetView", "id": 12})["value"]
+                assert len(view) == 18 and view[11] < 0
+                for i, command in enumerate(["set_view (" + ", ".join(map(str, view)) + ")",
+                                            "ray 160, 120, 1", "png second.png"], 13):
+                    assert "Ok" in exchange(stream, {"type": "Execute", "id": i, "command": command})["result"]
+                assert (work / "first.png").read_bytes() == (work / "second.png").read_bytes()
+                # Rotated, off-axis PyMOL view with the same scene in both projections.
+                pose = [0, 1, 0, -1, 0, 0, 0, 0, 1, 1, -1, -20, 1, 0, 0, 10, 40]
+                for idx, fov in enumerate((35, -35)):
+                    values = pose + [fov]
+                    i = 20 + idx * 4
+                    command = "set_view (" + ", ".join(map(str, values)) + ")"
+                    assert "Ok" in exchange(stream, {"type": "Execute", "id": i, "command": command})["result"]
+                    assert exchange(stream, {"type": "GetView", "id": i+1})["value"] == values
+                    assert "Ok" in exchange(stream, {"type": "Execute", "id": i+2, "command": "ray 160, 120, 1"})["result"]
+                    assert "Ok" in exchange(stream, {"type": "Execute", "id": i+3, "command": f"png view-{idx}.png"})["result"]
+                assert (work / "view-0.png").read_bytes() != (work / "view-1.png").read_bytes()
+                receipt = exchange(stream, {"type": "Execute", "id": 30, "command": "get_view"})
+                printed = next(m["text"] for m in receipt["messages"] if "set_view (" in m["text"])
+                (work / "view.pml").write_text(printed[printed.index("set_view ("):].split("###")[0])
+                # Change the camera before replaying the exact block printed by get_view.
+                assert "Ok" in exchange(stream, {"type": "Execute", "id": 31, "command": "turn y, 20"})["result"]
+                replay = exchange(stream, {"type": "Execute", "id": 32, "command": "run view.pml"})
+                task, = replay["task_ids"]
+                state = exchange(stream, {"type": "WaitTask", "id": 33, "task_id": task, "timeout_ms": 5000})
+                assert state["result"]["Ok"]["state"] == "succeeded", state
+                assert exchange(stream, {"type": "GetView", "id": 34})["value"] == pose + [-35]
                 # Queue theme and capture together, without a host tick between requests.
                 commands = ["set opaque_background, 1", "set theme, light",
                             "png queued.png, 64, 48", "bg_color 0xFAF9F5",
