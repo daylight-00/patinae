@@ -99,9 +99,11 @@ An invocation produces a `CallbackRequest` carrying `id`, `task_id`, `name`, and
 and handles `CallbackCancel` for cooperative cancellation. Commands issued from
 a callback can carry its task ID as `parent_id`.
 
-See [protocol.rs](src/protocol.rs) for the complete request/response schema and
-[handler.rs](src/handler.rs) for routing. The [Python package](../../python/README.md)
-contains the external scripting interface that uses this integration.
+See [protocol.rs](src/protocol.rs) for the request/response schema and
+[handler.rs](src/handler.rs) for routing. For a working Python client using
+the standard library, see the [headless IPC test](../../scripts/test-headless-ipc.py).
+It connects, submits commands, waits for a task after reconnecting, and shuts
+down the host.
 
 ## Limits and troubleshooting
 

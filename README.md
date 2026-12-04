@@ -157,10 +157,10 @@ panels, mouse picking, native file workflows, and a GPU viewport.
 See [Renderer Memory Profiles](docs/render-memory-profiles.md) for GPU memory
 profiles and configuration.
 
-### Native headless batches
+### Native headless rendering
 
 Run a PML script without opening a window. The default build supports both
-desktop and batch execution. To build only the batch executable and raytracer:
+desktop and headless execution. To build the headless-only executable and raytracer:
 
 ```sh
 cargo build --release --locked -p patinae --no-default-features --features headless
