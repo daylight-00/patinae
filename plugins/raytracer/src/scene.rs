@@ -5,7 +5,7 @@
 
 use patinae_color::NamedPalette;
 use patinae_plugin::prelude::*;
-use patinae_scene::normalize_matrix;
+use patinae_scene::bridge::frame_uniforms_from_camera;
 
 /// Reflect-scale adjustment for classic shading so multiple positional lights
 /// do not pile up.
@@ -139,42 +139,8 @@ fn resolve_raytrace_settings(
     }
 }
 
-/// Camera matrices needed by the raytracing pipeline.
-struct CameraMatrices {
-    view: [[f32; 4]; 4],
-    proj: [[f32; 4]; 4],
-    view_inv: [[f32; 4]; 4],
-    proj_inv: [[f32; 4]; 4],
-    camera_pos: [f32; 4],
-}
-
-/// Compute camera matrices from a view matrix and a projection matrix.
-fn extract_camera_matrices(
-    view_matrix: lin_alg::f32::Mat4,
-    proj_matrix: lin_alg::f32::Mat4,
-) -> CameraMatrices {
-    let mut view_inv = view_matrix
-        .inverse()
-        .unwrap_or(lin_alg::f32::Mat4::new_identity());
-    normalize_matrix(&mut view_inv);
-    let camera_pos = [view_inv.data[12], view_inv.data[13], view_inv.data[14], 1.0];
-
-    let mut proj_inv = proj_matrix
-        .inverse()
-        .unwrap_or(lin_alg::f32::Mat4::new_identity());
-    normalize_matrix(&mut proj_inv);
-
-    CameraMatrices {
-        view: matrix_to_array(view_matrix),
-        proj: matrix_to_array(proj_matrix),
-        view_inv: matrix_to_array(view_inv),
-        proj_inv: matrix_to_array(proj_inv),
-        camera_pos,
-    }
-}
-
 // ---------------------------------------------------------------------------
-// Scene raytracing (mutable viewer — sets camera aspect temporarily)
+// Scene raytracing
 // ---------------------------------------------------------------------------
 
 pub(crate) fn raytrace_scene(
@@ -192,23 +158,23 @@ pub(crate) fn raytrace_scene(
         ray,
     );
 
-    // Camera matrices — temporarily set aspect ratio for the output dimensions
-    let camera = viewer.camera_mut();
-    let original_aspect = camera.aspect();
-    camera.set_aspect(final_width as f32 / final_height as f32);
-    let cam = extract_camera_matrices(camera.view_matrix(), camera.projection_matrix());
-    camera.set_aspect(original_aspect);
-
-    let params = RaytraceParams::new(final_width, final_height)
+    let frame = frame_uniforms_from_camera(
+        viewer.camera(),
+        viewer.settings(),
+        (final_width, final_height),
+        viewer.clear_color(),
+    );
+    let mut params = RaytraceParams::new(final_width, final_height)
         .with_antialias(antialias)
         .with_camera(
-            cam.view,
-            cam.proj,
-            cam.view_inv,
-            cam.proj_inv,
-            cam.camera_pos,
+            frame.view,
+            frame.proj,
+            frame.view_inv,
+            frame.proj_inv,
+            frame.view_inv[3],
         )
         .with_settings(rt_settings);
+    params.clip_planes = [frame.clip[0], frame.clip[1]];
 
     let snapshot = viewer
         .open_render_artifact_snapshot()
@@ -223,13 +189,4 @@ pub(crate) fn raytrace_scene(
         )));
     }
     render_result
-}
-
-// ---------------------------------------------------------------------------
-// Helper
-// ---------------------------------------------------------------------------
-
-#[inline]
-fn matrix_to_array(m: lin_alg::f32::Mat4) -> [[f32; 4]; 4] {
-    <[[f32; 4]; 4]>::from(m)
 }

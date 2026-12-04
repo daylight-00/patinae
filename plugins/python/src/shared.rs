@@ -143,6 +143,7 @@ pub enum HostBridgeRequestKind {
         task_id: TaskId,
         timeout_ms: Option<u64>,
     },
+    GetView,
     SetViewportImage {
         image: Option<patinae_scene::ViewportImage>,
     },
@@ -169,6 +170,7 @@ pub enum HostBridgeRequestKind {
 
 /// Host operation result delivered to the Python worker.
 pub enum HostBridgeValue {
+    View([f32; 18]),
     Json(serde_json::Value),
     CountAtoms(usize),
     LabelObject(Option<LabelObjectView>),

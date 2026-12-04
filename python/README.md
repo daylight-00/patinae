@@ -54,3 +54,10 @@ Features:
 ## License
 
 BSD-3-Clause
+
+### Camera views
+
+`cmd.get_view()` returns an 18-float PyMOL view. Pass it to
+`cmd.set_view(view)` to restore the camera and projection. To replay an older
+Patinae tuple, set its original orthoscopic setting first and use
+`cmd.set_view(view, format="native")`.

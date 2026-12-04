@@ -89,6 +89,9 @@ class WidgetBackend:
             raise KeyError(f"label object {name!r} not found")
         return result
 
+    def get_view(self):
+        return self._query("get_view", {})
+
     def get_movie_state(self):
         """Get current movie state from the browser viewer."""
         return self._query("get_movie_state", {})

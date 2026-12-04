@@ -621,38 +621,11 @@ impl Command for GetViewCommand {
         let mut output = String::from("### cut below here and paste into the command line ###\n");
         output.push_str("set_view (\\\n");
 
-        // Rotation matrix (4x4, but we output 3x3 part for cross-compatibility)
-        let r = &view.rotation;
-        output.push_str(&format!(
-            "  {:12.6}, {:12.6}, {:12.6},\\\n",
-            r.data[0], r.data[1], r.data[2]
-        ));
-        output.push_str(&format!(
-            "  {:12.6}, {:12.6}, {:12.6},\\\n",
-            r.data[4], r.data[5], r.data[6]
-        ));
-        output.push_str(&format!(
-            "  {:12.6}, {:12.6}, {:12.6},\\\n",
-            r.data[8], r.data[9], r.data[10]
-        ));
-
-        // Camera position
-        output.push_str(&format!(
-            "  {:12.6}, {:12.6}, {:12.6},\\\n",
-            view.position.x, view.position.y, view.position.z
-        ));
-
-        // Origin
-        output.push_str(&format!(
-            "  {:12.6}, {:12.6}, {:12.6},\\\n",
-            view.origin.x, view.origin.y, view.origin.z
-        ));
-
-        // Clip planes and FOV
-        output.push_str(&format!(
-            "  {:12.6}, {:12.6}, {:12.6} )\n",
-            view.clip_front, view.clip_back, view.fov
-        ));
+        let values = view.pymol_command_view(ctx.viewer.settings().ui.orthoscopic);
+        for (index, [x, y, z]) in values.as_chunks::<3>().0.iter().enumerate() {
+            let end = if index == 5 { " )\n" } else { ",\\\n" };
+            output.push_str(&format!("  {x}, {y}, {z}{end}"));
+        }
 
         output.push_str("### cut above here and paste into the command line ###");
 
@@ -681,7 +654,9 @@ impl Command for SetViewCommand {
         REQUIRED [
             { "view", "tuple of 18 floats", "the view matrix" },
         ]
-        OPTIONAL []
+        OPTIONAL [
+            { "format", "pymol or native", "view convention (native reads older Patinae tuples)", "pymol" },
+        ]
         EXAMPLES [
             "set_view (\\",
             "  1.0, 0.0, 0.0,\\",
@@ -704,49 +679,50 @@ impl Command for SetViewCommand {
             .get_arg(0)
             .ok_or_else(|| CmdError::missing_argument("view".to_string()))?;
 
-        let values: Vec<f32> = match arg0 {
+        let invalid = || CmdError::invalid_arg("view", "expected 18 finite numbers");
+        let values: Option<Vec<f32>> = match arg0 {
             crate::args::ArgValue::List(items) => items
                 .iter()
-                .filter_map(|v| v.as_float().map(|f| f as f32))
+                .map(|v| v.as_float().map(|f| f as f32))
                 .collect(),
-            crate::args::ArgValue::String(s) => {
-                // Try to parse as comma-separated values
-                let s = s.trim_matches(|c| c == '(' || c == ')');
-                s.split(',')
-                    .filter_map(|v| v.trim().parse::<f32>().ok())
-                    .collect()
-            }
-            _ => return Err(CmdError::invalid_arg("view", "expected tuple of 18 values")),
+            crate::args::ArgValue::String(s) => s
+                .trim_matches(|c| c == '(' || c == ')')
+                .split(',')
+                .map(|v| v.trim().parse().ok())
+                .collect(),
+            _ => None,
         };
-
-        if values.len() < 18 {
-            return Err(CmdError::invalid_arg(
-                "view",
-                format!("expected 18 values, got {}", values.len()),
-            ));
+        let mut values: [f32; 18] = values
+            .ok_or_else(invalid)?
+            .try_into()
+            .map_err(|_| invalid())?;
+        if !values.iter().all(|v| v.is_finite()) || values[17].abs() >= 180.0 {
+            return Err(invalid());
         }
 
+        let legacy = match args.str_arg_or(1, "format", "pymol") {
+            "pymol" => false,
+            "native" => true,
+            _ => return Err(CmdError::invalid_arg("format", "expected pymol or native")),
+        };
+        let previous_projection = ctx.viewer.settings().ui.orthoscopic;
+        if legacy {
+            for coord in &mut values[9..12] {
+                *coord = -*coord;
+            }
+        }
         let view = ctx.viewer.camera_mut().view_mut();
-
-        // Set rotation matrix (3x3 -> 4x4)
-        // PSE format uses row-major 3x3, we use column-major 4x4
-        let mut rotation_data = [[0.0f32; 4]; 4];
-        rotation_data[0] = [values[0], values[1], values[2], 0.0];
-        rotation_data[1] = [values[3], values[4], values[5], 0.0];
-        rotation_data[2] = [values[6], values[7], values[8], 0.0];
-        rotation_data[3] = [0.0, 0.0, 0.0, 1.0];
-        view.rotation = Mat4::from(rotation_data);
-
-        // Set camera position
-        view.position = Vec3::new(values[9], values[10], values[11]);
-
-        // Set origin
-        view.origin = Vec3::new(values[12], values[13], values[14]);
-
-        // Set clip planes and FOV
-        view.clip_front = values[15];
-        view.clip_back = values[16];
-        view.fov = values[17];
+        let mut ortho = view.apply_pymol_command_view(values);
+        if legacy {
+            view.fov = values[17];
+            ortho = previous_projection;
+        }
+        ctx.viewer.settings_mut().ui.orthoscopic = ortho;
+        ctx.viewer.camera_mut().set_projection(if ortho {
+            patinae_scene::Projection::Orthographic
+        } else {
+            patinae_scene::Projection::Perspective
+        });
 
         ctx.viewer.set_viewport_image(None);
 

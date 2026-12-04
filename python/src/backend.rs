@@ -353,6 +353,16 @@ impl StandaloneBackend {
         })
     }
 
+    fn get_view(&self, py: Python<'_>) -> PyResult<[f32; 18]> {
+        self.call(py, false, |owner| {
+            Ok(owner
+                .session
+                .camera
+                .current_view()
+                .pymol_command_view(owner.session.settings.ui.orthoscopic))
+        })
+    }
+
     fn get_movie_state(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
         let state = self.call(py, false, |owner| Ok(owner.session.movie_state_snapshot()))?;
         let dict = PyDict::new(py);

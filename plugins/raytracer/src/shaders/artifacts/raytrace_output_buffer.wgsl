@@ -32,8 +32,8 @@ struct Uniforms {
     reflect: f32,
     specular: f32,
     shininess: f32,
-    _pad_light1: f32,
-    _pad_light2: f32,
+    clip_near: f32,
+    clip_far: f32,
     _pad_light3: f32,
     bg_color: vec4<f32>,
     fog_start: f32,
@@ -455,10 +455,10 @@ fn decode_index(encoded: u32) -> vec2<u32> {
 }
 
 // Trace ray through BVH
-fn trace_ray(ray: Ray, opaque_only: bool) -> HitInfo {
+fn trace_ray(ray: Ray, opaque_only: bool, distance_limit: f32) -> HitInfo {
     var closest: HitInfo;
     closest.hit = false;
-    closest.t = MAX_T;
+    closest.t = distance_limit;
 
     // If no BVH nodes, do brute force
     if arrayLength(&bvh_nodes) == 0u {
@@ -768,36 +768,6 @@ fn apply_fog(color: vec3<f32>, depth: f32) -> vec3<f32> {
     return mix(uniforms.fog_color.rgb, color, fog_factor);
 }
 
-// Generate primary ray from pixel coordinates
-fn generate_ray(pixel: vec2<f32>) -> Ray {
-    // Convert pixel to NDC (x,y: -1 to 1)
-    let ndc = vec2<f32>(
-        (pixel.x + 0.5) / uniforms.viewport.x * 2.0 - 1.0,
-        1.0 - (pixel.y + 0.5) / uniforms.viewport.y * 2.0
-    );
-
-    // Extract FOV parameters from projection matrix
-    // For perspective: proj[0][0] = 1/(aspect*tan(fov/2)), proj[1][1] = 1/tan(fov/2)
-    // So tan(fov/2) = 1/proj[1][1], and aspect-scaled x = ndc.x * aspect * tan(fov/2)
-    let tan_half_fov = 1.0 / uniforms.proj_matrix[1][1];
-    let aspect = uniforms.proj_matrix[1][1] / uniforms.proj_matrix[0][0];
-
-    // Ray direction in view space: looking down -Z, with X right and Y up
-    let ray_dir_view = normalize(vec3<f32>(
-        ndc.x * aspect * tan_half_fov,
-        ndc.y * tan_half_fov,
-        -1.0  // Looking down negative Z in view space
-    ));
-
-    // Camera is at origin in view space, transform to world space
-    let origin = (uniforms.view_inv_matrix * vec4<f32>(0.0, 0.0, 0.0, 1.0)).xyz;
-
-    // Transform direction to world space (w=0 for direction)
-    let direction = normalize((uniforms.view_inv_matrix * vec4<f32>(ray_dir_view, 0.0)).xyz);
-
-    return Ray(origin, direction);
-}
-
 @compute @workgroup_size(8, 8, 1)
 fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let pixel = vec2<f32>(f32(global_id.x), f32(global_id.y));
@@ -809,7 +779,9 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     }
 
     // Generate ray
-    var current_ray = generate_ray(pixel);
+    let primary = primary_ray(pixel);
+    var current_ray = primary.ray;
+    var distance_left = primary.distance;
 
     var final_color = vec3<f32>(0.0, 0.0, 0.0);
     var accumulated_alpha = 0.0;
@@ -832,7 +804,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     var opaque_only_trace = false;
 
     for (var layer_idx = 0u; layer_idx < max_passes; layer_idx++) {
-        let hit = trace_ray(current_ray, opaque_only_trace);
+        let hit = trace_ray(current_ray, opaque_only_trace, distance_left);
 
         if !hit.hit {
             // No hit - add background color weighted by remaining transparency
@@ -909,6 +881,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
         // Continue ray from hit point (with small offset to avoid self-intersection)
         let hit_point = current_ray.origin + hit.t * current_ray.direction;
         current_ray.origin = hit_point + current_ray.direction * EPSILON * 10.0;
+        distance_left -= hit.t + EPSILON * 10.0;
         // Direction stays the same for transparency (no refraction)
     }
 

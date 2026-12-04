@@ -659,6 +659,17 @@ impl WebViewer {
     }
 
     #[wasm_bindgen]
+    pub fn get_view(&self) -> Vec<f32> {
+        let state = self.state.borrow();
+        state
+            .session
+            .camera
+            .current_view()
+            .pymol_command_view(state.session.settings.ui.orthoscopic)
+            .to_vec()
+    }
+
+    #[wasm_bindgen]
     pub fn get_movie_state(&self) -> JsValue {
         self.state.borrow().get_movie_state()
     }
