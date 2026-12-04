@@ -3264,6 +3264,9 @@ impl<'a> HostCommandRuntimeState<'a> {
         for (buffer, size, png) in readbacks {
             if let Some((path, width, height)) = png {
                 with_mapped_readback(device, buffer, size, |rgba| {
+                    if let Some(error) = self.viewer.pending_gpu_error() {
+                        return Err(error);
+                    }
                     patinae_render::capture::save_rgba_png(&path, width, height, rgba)
                         .map_err(|e| e.to_string())
                 })?;
@@ -6730,11 +6733,16 @@ mod loader_tests {
 
     struct TraceFixtureViewer {
         gpu: Option<(wgpu::Device, wgpu::Queue)>,
+        gpu_error: Arc<Mutex<Option<String>>>,
         session: Session,
         chunks: Vec<patinae_render::TraceGeometryChunk>,
     }
 
     impl ViewerLike for TraceFixtureViewer {
+        fn pending_gpu_error(&self) -> Option<String> {
+            self.gpu_error.lock().unwrap().clone()
+        }
+
         fn gpu_device(&self) -> Option<&wgpu::Device> {
             self.gpu.as_ref().map(|gpu| &gpu.0)
         }
@@ -6909,6 +6917,7 @@ mod loader_tests {
             .recent_atoms
             .insert(path, patinae_settings::groups::RecentPickLimit::Unlimited);
         let mut viewer = TraceFixtureViewer {
+            gpu_error: Default::default(),
             gpu: None,
             session,
             chunks: Vec::new(),
@@ -7100,6 +7109,7 @@ mod loader_tests {
     #[test]
     fn trace_geometry_stream_reads_multiple_chunks() {
         let mut viewer = TraceFixtureViewer {
+            gpu_error: Default::default(),
             gpu: None,
             session: Session::new(),
             chunks: vec![trace_chunk(1, 2, 3), trace_chunk(4, 5, 6)],
@@ -7169,10 +7179,18 @@ mod loader_tests {
         eprintln!("Host GPU batch adapter: {:?}", adapter.get_info());
         let gpu = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         let mut viewer = TraceFixtureViewer {
+            gpu_error: Default::default(),
             gpu: Some(gpu),
             session: Session::new(),
             chunks: Vec::new(),
         };
+        let gpu_error = viewer.gpu_error.clone();
+        viewer
+            .gpu_device()
+            .unwrap()
+            .on_uncaptured_error(Arc::new(move |error| {
+                *gpu_error.lock().unwrap() = Some(error.to_string());
+            }));
         let mut state =
             HostCommandRuntimeState::new(&mut viewer, CommandRuntimeRequirements::GPU_COMMANDS);
         let buffer = handle(
@@ -7376,11 +7394,29 @@ mod loader_tests {
                 "{name} must be rejected by the host"
             );
         }
+
+        // The buffer readback itself succeeds after an unrelated GPU validation error.
+        // A successful map must not authorize truncating the destination.
+        state
+            .gpu_create_shader_module(GpuShaderModuleDescriptor {
+                label: Some("failed-export".into()),
+                wgsl: "invalid".into(),
+            })
+            .unwrap();
+        let result = state.gpu_submit_batch(batch(vec![GpuBatchCommand::SaveRgbaPng {
+            buffer,
+            width: 2,
+            height: 2,
+            path: path.clone(),
+        }]));
+        assert!(result.err().unwrap().contains("failed-export"));
+        assert_eq!(image::open(&path).unwrap().into_rgba8().as_raw(), &expected);
     }
 
     #[test]
     fn gpu_runtime_request_requires_declared_requirement() {
         let mut viewer = TraceFixtureViewer {
+            gpu_error: Default::default(),
             gpu: None,
             session: Session::new(),
             chunks: Vec::new(),
@@ -7396,6 +7432,7 @@ mod loader_tests {
     #[test]
     fn gpu_batch_request_requires_declared_requirement() {
         let mut viewer = TraceFixtureViewer {
+            gpu_error: Default::default(),
             gpu: None,
             session: Session::new(),
             chunks: Vec::new(),
@@ -7523,6 +7560,7 @@ mod loader_tests {
     #[test]
     fn gpu_cache_stats_and_drop_require_gpu_runtime() {
         let mut viewer = TraceFixtureViewer {
+            gpu_error: Default::default(),
             gpu: None,
             session: Session::new(),
             chunks: Vec::new(),
@@ -7541,6 +7579,7 @@ mod loader_tests {
     #[test]
     fn gpu_cache_stats_and_drop_roundtrip_without_device() {
         let mut viewer = TraceFixtureViewer {
+            gpu_error: Default::default(),
             gpu: None,
             session: Session::new(),
             chunks: Vec::new(),

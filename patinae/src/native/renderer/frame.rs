@@ -40,7 +40,10 @@ impl NativeRenderer {
             };
         }
 
-        match self.render_frame_scoped(session, width, height) {
+        let frame = self.render_frame_scoped(session, width, height);
+        let diagnostic = self.wgpu_errors.take_diagnostic();
+        match frame {
+            Ok(_) if diagnostic.is_some() => ViewportRenderOutcome::recovery(diagnostic, false),
             Ok(texture) => match slint::Image::try_from(texture) {
                 Ok(image) => {
                     self.recovery.record_success();

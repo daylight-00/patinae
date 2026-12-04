@@ -198,6 +198,32 @@ mod tests {
         let mut session = Session::new();
         viewport.refresh_recovery_for_scene_change(&mut session.registry);
 
+        // A validation callback can precede a successful readback of another buffer.
+        // File publication must see the error until the command boundary consumes it.
+        let _invalid =
+            viewport
+                .state
+                .ctx
+                .device
+                .create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some("invalid-shader-output-probe"),
+                    source: wgpu::ShaderSource::Wgsl("not WGSL".into()),
+                });
+        for _ in 0..2 {
+            assert!(viewport
+                .pending_gpu_error()
+                .unwrap()
+                .contains("invalid-shader-output-probe"));
+        }
+        let error = viewport
+            .check_gpu_health(&mut session.registry, &session.settings, true)
+            .unwrap_err();
+        assert!(error.to_string().contains("invalid-shader-output-probe"));
+        viewport
+            .check_gpu_health(&mut session.registry, &session.settings, false)
+            .unwrap();
+        assert!(viewport.recovery.is_normal());
+
         for (expected, can_retry) in [
             (RenderMemoryProfile::Performance, true),
             (RenderMemoryProfile::Balanced, true),

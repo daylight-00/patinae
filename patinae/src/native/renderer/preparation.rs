@@ -133,6 +133,12 @@ pub(super) fn install_wgpu_error_handlers(device: &wgpu::Device) -> WgpuErrorFla
             log::warn!("Uncaptured WGPU OOM: {error}");
         } else {
             log::error!("Uncaptured WGPU error: {error}");
+            // Later validation errors can be consequences of the first one.
+            uncaptured
+                .diagnostic
+                .lock()
+                .unwrap()
+                .get_or_insert_with(|| error.to_string());
         }
     }));
     let lost = flags.clone();

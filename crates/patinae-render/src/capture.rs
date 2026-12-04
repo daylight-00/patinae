@@ -25,6 +25,18 @@ pub fn capture_png(
     frame_uniforms: &FrameUniforms,
     input: &RenderInput,
 ) -> Result<(), CaptureError> {
+    let rgba = capture_straight_rgba(state, width, height, frame_uniforms, input)?;
+    save_rgba_png(path, width.max(1), height.max(1), &rgba)
+}
+
+/// Read straight-alpha pixels from the PNG capture pass.
+pub fn capture_straight_rgba(
+    state: &mut RenderState,
+    width: u32,
+    height: u32,
+    frame_uniforms: &FrameUniforms,
+    input: &RenderInput,
+) -> Result<Vec<u8>, CaptureError> {
     let width = width.max(1);
     let height = height.max(1);
     state
@@ -32,8 +44,7 @@ pub fn capture_png(
         .map_err(|err| CaptureError::Gpu(err.to_string()))?;
     let readback = state.submit_capture((width, height), *frame_uniforms, state.clear_color())?;
     readback.map_blocking(&state.ctx.device)?;
-    let tightly_packed = readback.take_mapped_straight_rgba()?;
-    save_rgba_png(path, width, height, &tightly_packed)
+    readback.take_mapped_straight_rgba()
 }
 
 /// Write tightly packed straight-alpha RGBA8. Report errors from the final

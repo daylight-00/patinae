@@ -330,6 +330,12 @@ impl<'a> ViewerLike for SessionAdapter<'a> {
             .map_err(|e| e.to_string())
     }
 
+    fn pending_gpu_error(&self) -> Option<String> {
+        self.render_context
+            .as_deref()
+            .and_then(CaptureRenderer::pending_gpu_error)
+    }
+
     fn check_gpu_health(&mut self, completed: bool) -> Result<(), String> {
         if let Some(target) = self.render_context.as_deref_mut() {
             target
