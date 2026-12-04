@@ -1050,8 +1050,7 @@ unsafe extern "C" fn plugin_message_poll(
             plugin_dirs,
         } = input;
         validate_wire_version(shared.wire_version)?;
-        let poll_shared = shared.clone();
-        let runtime = RuntimeShared::from_poll_wire(shared)?;
+        let runtime = RuntimeShared::from_poll_wire(&shared)?;
         let mut bus = MessageBus::new();
         let plugin_dirs: Vec<PathBuf> = plugin_dirs.into_iter().map(PathBuf::from).collect();
         let mut exec_queue = Vec::new();
@@ -1066,10 +1065,10 @@ unsafe extern "C" fn plugin_message_poll(
         let mut executor_failure = None;
         let mut poll_again = false;
 
-        runtime.with_shared(|shared| {
+        runtime.with_shared(|context| {
             let mut ctx = PollContext::new(
+                &context,
                 &shared,
-                &poll_shared,
                 &mut bus,
                 &command_results,
                 &host_query_results,
@@ -2419,16 +2418,16 @@ impl ViewerLike for RuntimeViewer {
     }
 }
 
-struct RuntimeShared {
+struct RuntimeShared<'a> {
     viewer: RuntimeViewer,
     command_registry: CommandRegistry,
-    command_names: Vec<String>,
-    setting_names: Vec<String>,
+    command_names: std::borrow::Cow<'a, [String]>,
+    setting_names: std::borrow::Cow<'a, [String]>,
     dynamic_settings: patinae_cmd::DynamicSettingRegistry,
     scene_generation: u64,
 }
 
-impl RuntimeShared {
+impl<'a> RuntimeShared<'a> {
     fn from_wire(input: crate::wire::WireSharedInput) -> Result<Self, String> {
         validate_wire_version(input.wire_version)?;
         let mut viewer = RuntimeViewer::from_session_bytes(&input.session, 0, 0, None, None, None)?;
@@ -2436,18 +2435,18 @@ impl RuntimeShared {
         Ok(Self {
             viewer,
             command_registry: CommandRegistry::new(),
-            command_names: input.command_names,
-            setting_names: input.setting_names,
+            command_names: input.command_names.into(),
+            setting_names: input.setting_names.into(),
             dynamic_settings: wire::dynamic_registry_from_wire(&input.dynamic_settings)?,
             scene_generation: input.scene_generation,
         })
     }
 
-    fn from_poll_wire(input: crate::wire::WirePollSharedInput) -> Result<Self, String> {
+    fn from_poll_wire(input: &'a WirePollSharedInput) -> Result<Self, String> {
         validate_wire_version(input.wire_version)?;
         let mut session = patinae_scene::Session::new();
-        session.camera = input.camera;
-        session.settings = input.settings;
+        session.camera = input.camera.clone();
+        session.settings = input.settings.clone();
         session.clear_color = input.clear_color;
         session.movie.set_frame_count(input.movie.frame_count);
         if input.movie.frame_count > 0 {
@@ -2471,8 +2470,8 @@ impl RuntimeShared {
                 viewport_image_changed: false,
             },
             command_registry: CommandRegistry::new(),
-            command_names: input.command_names,
-            setting_names: input.setting_names,
+            command_names: input.command_names.as_slice().into(),
+            setting_names: input.setting_names.as_slice().into(),
             dynamic_settings: wire::dynamic_registry_from_wire(&input.dynamic_settings)?,
             scene_generation: input.scene_generation,
         })
