@@ -983,11 +983,11 @@ pub struct WireHotkeyRegistration {
 
 /// Message handler poll input.
 #[derive(Clone, Serialize, Deserialize)]
-pub struct WirePollInput {
+pub struct WirePollInput<S = WirePollSharedInput> {
     /// Cancellation signals addressed to this executor.
     pub task_cancellations: Vec<patinae_cmd::tasks::TaskId>,
     /// Lightweight shared host state.
-    pub shared: WirePollSharedInput,
+    pub shared: S,
     /// Results from previously queued commands.
     pub command_results: Vec<WireCommandResult>,
     /// Results from previously queued host queries.

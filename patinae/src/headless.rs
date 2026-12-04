@@ -139,7 +139,7 @@ pub(crate) fn run(path: Option<&Path>) -> Result<(), Box<dyn std::error::Error>>
         } else {
             std::thread::sleep(Duration::from_millis(idle_ms));
             if root.is_none() {
-                idle_ms = (idle_ms * 2).min(16);
+                idle_ms = (idle_ms * 2).min(10);
             }
         }
     }
