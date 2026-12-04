@@ -195,8 +195,13 @@ write directly from the final GPU buffer. The native host encodes the PNG
 and preserves the current viewport image. Use `ray` followed by `png` to
 keep a displayable result. Both paths support images larger than the plugin
 message size limit, subject to the adapter's memory and resource limits.
+Native PNG output omits viewport annotation text, including atom names and
+measurement labels, in both desktop and headless mode.
 Direct export requires the matching raytracer and a host supporting the
 `GPU_PNG_EXPORT` command requirement.
+
+For movie exports, select each frame explicitly (for example, `frame 3`)
+before capturing it. Headless mode has no playback clock.
 
 Batch mode waits for the script and its child tasks. Let the script end at EOF.
 A script failure or an interrupting `quit` returns a nonzero exit status.
