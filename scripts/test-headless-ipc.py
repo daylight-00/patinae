@@ -95,6 +95,17 @@ def run(binary, work):
                 state = exchange(stream, {"type": "WaitTask", "id": 33, "task_id": task, "timeout_ms": 5000})
                 assert state["result"]["Ok"]["state"] == "succeeded", state
                 assert exchange(stream, {"type": "GetView", "id": 34})["value"] == pose + [-35]
+                # Queue theme and capture together, without a host tick between requests.
+                commands = ["set opaque_background, 1", "set theme, light",
+                            "png queued.png, 64, 48", "bg_color 0xFAF9F5",
+                            "png explicit.png, 64, 48"]
+                stream.write(b"".join(json.dumps({"type": "Execute", "id": i, "command": cmd,
+                                                  "silent": True}).encode() + b"\n"
+                                      for i, cmd in enumerate(commands, 40)))
+                replies = [json.loads(stream.readline()) for _ in commands]
+                assert sorted(r["id"] for r in replies) == list(range(40, 45))
+                assert all("Ok" in r["result"] for r in replies), replies
+                assert (work / "queued.png").read_bytes() == (work / "explicit.png").read_bytes()
                 assert exchange(stream, {"type": "Quit"})["type"] == "Closing"
             assert proc.wait(timeout=10) == 0
             assert not path.exists()

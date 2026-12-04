@@ -36,8 +36,25 @@ load sample.xyz, sample
 show spheres, sample
 orient sample
 png replacement.png, 256, 192
+mset 3
+mview store, 1
+turn y, 55
+mview store, 3
+frame 3
+png frame-reference.png, 256, 192
+frame 1
+ray 256, 192, 1
+png frame-ray.png
+frame 1
+png same-frame.png
+frame 3
+png changed-frame.png, 256, 192
+get_view
 PML
-"$binary" --headless 'batch test.pml'
+RUST_LOG=off "$binary" --headless 'batch test.pml' > batch.stdout
+grep -Fq 'set_view (' batch.stdout
+cmp frame-ray.png same-frame.png
+cmp frame-reference.png changed-frame.png
 cat > reference.pml <<'PML'
 load sample.xyz, sample
 show spheres, sample
