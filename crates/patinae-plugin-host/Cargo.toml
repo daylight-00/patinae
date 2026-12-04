@@ -10,6 +10,7 @@ description = "Runtime plugin host for Patinae frontends"
 
 [dependencies]
 ahash = { workspace = true }
+image = { workspace = true }
 libloading = { workspace = true }
 log = { workspace = true }
 patinae-cmd = { workspace = true }

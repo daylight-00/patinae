@@ -27,6 +27,10 @@ png turned-raster.png, 256, 192
 ray 256, 192, 1
 png turned-ray.png
 ray 256, 192, 1, direct.png
+ray 191, 127, 2, smaller.dat
+png after-direct.png
+ray 191, 127, 2
+png smaller-viewport.png
 delete sample
 load sample.xyz, sample
 show spheres, sample
@@ -50,6 +54,8 @@ PML
 "$binary" --headless reference.pml
 cmp front.png repeated.png
 cmp turned-ray.png direct.png
+cmp turned-ray.png after-direct.png
+cmp smaller.png smaller-viewport.png
 cmp turned-raster.png reference-side.png
 cmp replacement.png reference-front.png
 cmp themed.png explicit.png

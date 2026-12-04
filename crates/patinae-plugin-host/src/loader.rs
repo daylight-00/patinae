@@ -2551,17 +2551,10 @@ impl<'a> HostCommandRuntimeState<'a> {
             .gpu_queue()
             .ok_or_else(|| "GPU command runtime requires an active queue".to_string())?;
         let source = self.gpu_handles.buffer(buffer)?;
-        validate_buffer_range(source.size, offset, size)?;
-        let staging = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("patinae.plugin.gpu.readback"),
-            size: size.max(4),
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("patinae.plugin.gpu.readback.copy"),
         });
-        encoder.copy_buffer_to_buffer(&source.buffer, offset, &staging, 0, size);
+        let staging = stage_buffer_readback(device, &mut encoder, source, offset, size)?;
         queue.submit(std::iter::once(encoder.finish()));
 
         let bytes = map_readback_buffer(device, staging, size)?;
@@ -3200,15 +3193,22 @@ impl<'a> HostCommandRuntimeState<'a> {
                     size,
                 } => {
                     let source = self.gpu_handles.buffer(buffer)?;
-                    validate_buffer_range(source.size, offset, size)?;
-                    let staging = device.create_buffer(&wgpu::BufferDescriptor {
-                        label: Some("patinae.plugin.gpu.batch.readback"),
-                        size: size.max(4),
-                        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                        mapped_at_creation: false,
-                    });
-                    encoder.copy_buffer_to_buffer(&source.buffer, offset, &staging, 0, size);
-                    readbacks.push((staging, size));
+                    let staging =
+                        stage_buffer_readback(device, &mut encoder, source, offset, size)?;
+                    readbacks.push((staging, size, None));
+                }
+                GpuBatchCommand::SaveRgbaPng {
+                    buffer,
+                    width,
+                    height,
+                    path,
+                } => {
+                    self.ensure_requirement(CommandRuntimeRequirements::GPU_PNG_EXPORT)?;
+                    let size = patinae_render::required_rgba_bytes(width, height)
+                        .map_err(|e| e.to_string())?;
+                    let source = self.gpu_handles.buffer(buffer)?;
+                    let staging = stage_buffer_readback(device, &mut encoder, source, 0, size)?;
+                    readbacks.push((staging, size, Some((path, width, height))));
                 }
                 GpuBatchCommand::RenderPass {
                     descriptor,
@@ -3237,8 +3237,22 @@ impl<'a> HostCommandRuntimeState<'a> {
         let completion_wait_ms = completion_wait_start.elapsed().as_millis();
         let read_start = std::time::Instant::now();
         let mut bytes = Vec::with_capacity(readbacks.len());
-        for (buffer, size) in readbacks {
-            bytes.push(map_readback_buffer(device, buffer, size)?);
+        for (buffer, size, png) in readbacks {
+            if let Some((path, width, height)) = png {
+                with_mapped_readback(device, buffer, size, |rgba| {
+                    image::save_buffer_with_format(
+                        &path,
+                        rgba,
+                        width,
+                        height,
+                        image::ColorType::Rgba8,
+                        image::ImageFormat::Png,
+                    )
+                    .map_err(|e| format!("Failed to save PNG {}: {e}", path.display()))
+                })??;
+            } else {
+                bytes.push(map_readback_buffer(device, buffer, size)?);
+            }
         }
         let stage_profile_readback_bytes = stage_profile.log_after_submit(device)?;
         if rt_profile_enabled() {
@@ -4775,11 +4789,47 @@ fn validate_dispatch_workgroups(
     Ok(())
 }
 
+fn stage_buffer_readback(
+    device: &wgpu::Device,
+    encoder: &mut wgpu::CommandEncoder,
+    source: &HostGpuBuffer,
+    offset: u64,
+    size: u64,
+) -> Result<wgpu::Buffer, String> {
+    validate_buffer_range(source.size.min(source.buffer.size()), offset, size)?;
+    if !source.usage.contains(GpuBufferUsage::COPY_SRC) {
+        return Err("GPU readback requires COPY_SRC usage".into());
+    }
+    if size == 0
+        || !size.is_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT)
+        || !offset.is_multiple_of(wgpu::COPY_BUFFER_ALIGNMENT)
+    {
+        return Err("GPU readback requires a nonempty, copy-aligned buffer range".into());
+    }
+    let staging = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("patinae.plugin.gpu.readback"),
+        size,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    encoder.copy_buffer_to_buffer(&source.buffer, offset, &staging, 0, size);
+    Ok(staging)
+}
+
 fn map_readback_buffer(
     device: &wgpu::Device,
     buffer: wgpu::Buffer,
     size: u64,
 ) -> Result<Vec<u8>, String> {
+    with_mapped_readback(device, buffer, size, <[u8]>::to_vec)
+}
+
+fn with_mapped_readback<T>(
+    device: &wgpu::Device,
+    buffer: wgpu::Buffer,
+    size: u64,
+    read: impl FnOnce(&[u8]) -> T,
+) -> Result<T, String> {
     let slice = buffer.slice(0..size);
     let (tx, rx) = std::sync::mpsc::channel();
     slice.map_async(wgpu::MapMode::Read, move |result| {
@@ -4797,10 +4847,10 @@ fn map_readback_buffer(
     let mapped = slice
         .get_mapped_range()
         .expect("readback range is mapped and has no overlapping views");
-    let bytes = mapped.to_vec();
+    let result = read(&mapped);
     drop(mapped);
     buffer.unmap();
-    Ok(bytes)
+    Ok(result)
 }
 
 fn wgpu_buffer_usage(usage: GpuBufferUsage) -> Result<wgpu::BufferUsages, String> {
@@ -7214,7 +7264,55 @@ mod loader_tests {
             .into_iter()
             .flat_map(u32::to_le_bytes)
             .collect();
-        assert_eq!(result.readbacks, vec![input, expected]);
+        assert_eq!(result.readbacks, vec![input.clone(), expected.clone()]);
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("ordered.png");
+        let export = GpuBatchCommand::SaveRgbaPng {
+            buffer,
+            width: 2,
+            height: 2,
+            path: path.clone(),
+        };
+        let batch = |commands| GpuSubmitBatch {
+            label: None,
+            wait_for_completion: false,
+            commands,
+        };
+        assert!(state.gpu_submit_batch(batch(vec![export.clone()])).is_err());
+        assert!(!path.exists());
+        state.runtime_requirements = state
+            .runtime_requirements
+            .union(CommandRuntimeRequirements::GPU_PNG_EXPORT);
+        let result = state
+            .gpu_submit_batch(batch(vec![
+                export,
+                GpuBatchCommand::WriteBuffer {
+                    buffer,
+                    offset: 0,
+                    data: input.clone(),
+                },
+                GpuBatchCommand::ReadBuffer {
+                    buffer,
+                    offset: 0,
+                    size: 16,
+                },
+            ]))
+            .unwrap();
+        let WireCommandRuntimeValue::GpuBatchResult(result) = result else {
+            panic!("expected batch readbacks")
+        };
+        assert_eq!(result.readbacks, vec![input]);
+        assert_eq!(image::open(&path).unwrap().into_rgba8().as_raw(), &expected);
+        for (width, height) in [(0, 2), (3, 2), (u32::MAX, u32::MAX)] {
+            let export = GpuBatchCommand::SaveRgbaPng {
+                buffer,
+                width,
+                height,
+                path: path.clone(),
+            };
+            assert!(state.gpu_submit_batch(batch(vec![export])).is_err());
+        }
+        assert_eq!(image::open(&path).unwrap().into_rgba8().as_raw(), &expected);
         for (name, command) in [
             (
                 "unknown handle",

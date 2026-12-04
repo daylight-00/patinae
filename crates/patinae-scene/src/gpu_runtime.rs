@@ -874,6 +874,14 @@ pub enum GpuBatchCommand {
     },
     /// Set the profiling scope for subsequent batch commands.
     SetProfileScope { name: String },
+    /// Save the tightly packed, top-to-bottom RGBA8 prefix of a COPY_SRC buffer.
+    /// The native host writes the file before replying. No pixels enter the reply.
+    SaveRgbaPng {
+        buffer: GpuHandle,
+        width: u32,
+        height: u32,
+        path: std::path::PathBuf,
+    },
 }
 
 /// Ordered GPU command batch submitted by a plugin.

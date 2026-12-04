@@ -187,11 +187,13 @@ ray 1920, 1080, 2
 png side.png
 ```
 
-Use `ray` followed by `png` for large images. This keeps the ray result on the
-device until the host reads it for PNG encoding. Direct `ray filename=...`
-returns pixels through the plugin ABI. Both the raw pixel readback and the
-encoded response must fit the 64 MiB limit. The encoded size depends on the
-pixel values. Device memory and texture limits apply to both paths.
+Use `ray width=4097, height=4096, antialias=1, filename=output.png` to
+write directly from the final GPU buffer. The native host encodes the PNG
+and preserves the current viewport image. Use `ray` followed by `png` to
+keep a displayable result. Both paths support images larger than the plugin
+message size limit, subject to the adapter's memory and resource limits.
+Direct export requires the matching raytracer and a host supporting the
+`GPU_PNG_EXPORT` command requirement.
 
 Batch mode waits for the script and its child tasks. Let the script end at EOF.
 A script failure or an interrupting `quit` returns a nonzero exit status.

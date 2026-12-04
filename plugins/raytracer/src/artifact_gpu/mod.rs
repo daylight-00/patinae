@@ -50,22 +50,6 @@ use resources::{
 };
 use triangles::prepare_triangle_gpu_metadata;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum RaytraceArtifactTarget {
-    CpuReadback,
-    ViewportGpu,
-}
-
-pub(crate) enum RaytraceArtifactOutput {
-    CpuImage {
-        data: Vec<u8>,
-        profile_lines: Vec<String>,
-    },
-    ViewportGpu {
-        profile_lines: Vec<String>,
-    },
-}
-
 #[derive(Default)]
 struct ArtifactProfile {
     plan_ms: u128,
@@ -95,14 +79,14 @@ pub(super) fn set_profile_scope(batch_commands: &mut Vec<GpuBatchCommand>, name:
 ///
 /// This function consumes a command-scoped renderer artifact snapshot. It
 /// validates supported layouts, records all conversion/BVH/raytrace work into
-/// one ordered GPU batch, then either returns RGBA bytes for export or promotes
+/// one ordered GPU batch, then either saves the final GPU buffer as a PNG or promotes
 /// the final GPU buffer into the native viewport.
 pub(crate) fn raytrace_artifacts(
     viewer: &mut dyn ViewerLike,
     snapshot: &RenderArtifactSnapshotDescriptor,
     params: &RaytraceParams,
-    target: RaytraceArtifactTarget,
-) -> Result<RaytraceArtifactOutput, String> {
+    export: Option<&std::path::Path>,
+) -> Result<Vec<String>, String> {
     if params.settings.ray_trace_mode != 0 {
         return Err(
             "native GPU artifact ray path currently supports ray_trace_mode=0 (Normal)".to_string(),
@@ -139,7 +123,7 @@ pub(crate) fn raytrace_artifacts(
             &plan,
             &snapshot.device_limits,
             params,
-            target,
+            export,
         );
     }
 
@@ -330,7 +314,7 @@ pub(crate) fn raytrace_artifacts(
     );
 
     let stage_start = std::time::Instant::now();
-    let output = dispatch::dispatch_raytrace(
+    let dispatch_profile = dispatch::dispatch_raytrace(
         viewer,
         RaytraceDispatchInput {
             params,
@@ -339,51 +323,28 @@ pub(crate) fn raytrace_artifacts(
             counts: primitive_counts,
             metadata: primitive_metadata,
             bvh_node_count: bvh_shape.node_count,
-            max_dispatch_dimension,
+            device_limits,
         },
         &mut batch_commands,
-        match target {
-            RaytraceArtifactTarget::CpuReadback => dispatch::RaytraceDispatchTarget::CpuReadback,
-            RaytraceArtifactTarget::ViewportGpu => dispatch::RaytraceDispatchTarget::ViewportGpu,
-        },
+        export,
     )?;
     profile.dispatch_call_ms = stage_start.elapsed().as_millis();
     profile.total_ms = total_start.elapsed().as_millis();
-    let output_bytes = match &output {
-        dispatch::RaytraceDispatchOutput::CpuImage { data, .. } => data.len(),
-        dispatch::RaytraceDispatchOutput::ViewportGpu { .. } => 0,
-    };
     push_profile_line(
         &mut profile_lines,
         format!(
-            "patinae.rt_profile plugin.artifact_total total_ms={} dispatch_call_ms={} output_bytes={} output_width={} output_height={} antialias={}",
+            "patinae.rt_profile plugin.artifact_total total_ms={} dispatch_call_ms={} export_png={} output_width={} output_height={} antialias={}",
             profile.total_ms,
             profile.dispatch_call_ms,
-            output_bytes,
+            export.is_some(),
             params.width,
             params.height,
             params.antialias.max(1)
         ),
     );
 
-    match output {
-        dispatch::RaytraceDispatchOutput::CpuImage {
-            data,
-            profile_lines: mut dispatch_profile_lines,
-        } => {
-            profile_lines.append(&mut dispatch_profile_lines);
-            Ok(RaytraceArtifactOutput::CpuImage {
-                data,
-                profile_lines,
-            })
-        }
-        dispatch::RaytraceDispatchOutput::ViewportGpu {
-            profile_lines: mut dispatch_profile_lines,
-        } => {
-            profile_lines.append(&mut dispatch_profile_lines);
-            Ok(RaytraceArtifactOutput::ViewportGpu { profile_lines })
-        }
-    }
+    profile_lines.extend(dispatch_profile);
+    Ok(profile_lines)
 }
 
 pub(super) fn push_profile_line(lines: &mut Vec<String>, line: String) {
