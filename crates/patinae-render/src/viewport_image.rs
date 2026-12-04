@@ -192,7 +192,8 @@ fn validate_rgba_buffer_size(
     Ok(())
 }
 
-fn required_rgba_bytes(width: u32, height: u32) -> Result<u64, GpuViewportImageError> {
+/// Byte length of a nonempty, tightly packed RGBA8 image.
+pub fn required_rgba_bytes(width: u32, height: u32) -> Result<u64, GpuViewportImageError> {
     if width == 0 || height == 0 {
         return Err(GpuViewportImageError::InvalidDimensions);
     }
