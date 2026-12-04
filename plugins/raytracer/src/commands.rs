@@ -4,7 +4,7 @@
 
 use patinae_plugin::prelude::*;
 
-use crate::scene::{raytrace_scene, RaytraceSceneOutput, RaytraceSceneTarget};
+use crate::scene::raytrace_scene;
 use crate::settings::read_ray_settings;
 
 // ---------------------------------------------------------------------------
@@ -19,7 +19,9 @@ impl Command for RayCommand {
     }
 
     fn runtime_requirements(&self) -> CommandRuntimeRequirements {
-        CommandRuntimeRequirements::GPU_COMMANDS.union(CommandRuntimeRequirements::RENDER_ARTIFACTS)
+        CommandRuntimeRequirements::GPU_COMMANDS
+            .union(CommandRuntimeRequirements::RENDER_ARTIFACTS)
+            .union(CommandRuntimeRequirements::GPU_PNG_EXPORT)
     }
 
     command_help! {
@@ -76,7 +78,16 @@ impl Command for RayCommand {
                 .unwrap_or_else(|| ctx.viewer.settings().ui.antialias as i64) as u32;
 
         let filename = args.get_str(3).or_else(|| args.get_named_str("filename"));
-        let export_mode = filename.is_some();
+        let export = filename.map(|name| {
+            let mut path = expand_path(name);
+            if !path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+            {
+                path.set_extension("png");
+            }
+            path
+        });
 
         let quiet = args
             .get_bool(4)
@@ -99,98 +110,40 @@ impl Command for RayCommand {
 
         let start = Instant::now();
 
-        let output = raytrace_scene(
+        let profile = raytrace_scene(
             ctx.viewer,
             &ray_settings,
-            Some(final_width),
-            Some(final_height),
+            final_width,
+            final_height,
             antialias,
-            if export_mode {
-                RaytraceSceneTarget::Export
-            } else {
-                RaytraceSceneTarget::Viewport
-            },
+            export.as_deref(),
         )
         .map_err(|e| CmdError::execution(format!("Ray tracing failed: {e}")))?;
-
-        let elapsed = start.elapsed();
-
-        match (filename, output) {
-            (
-                Some(path),
-                RaytraceSceneOutput::CpuImage {
-                    data: image_data,
-                    width: w,
-                    height: h,
-                    profile_lines,
-                },
-            ) => {
-                let path = expand_path(path);
-                let path = if path.extension().map(|e| e.to_ascii_lowercase()) != Some("png".into())
-                {
-                    path.with_extension("png")
-                } else {
-                    path.to_path_buf()
-                };
-
-                image::save_buffer(&path, &image_data, w, h, image::ColorType::Rgba8)
-                    .map_err(|e| CmdError::execution(format!("Failed to save PNG: {e}")))?;
-
-                if !quiet {
-                    for line in &profile_lines {
-                        ctx.print(line);
-                    }
-                    ctx.print(&format!(
-                        " Ray: render time {:02}:{:02}:{:02}.{:02}  ({}x{})",
-                        elapsed.as_secs() / 3600,
-                        (elapsed.as_secs() % 3600) / 60,
-                        elapsed.as_secs() % 60,
-                        elapsed.subsec_millis() / 10,
-                        w,
-                        h
-                    ));
-                    ctx.print(&format!(" Saved \"{}\"", path.display()));
-                }
+        if export.is_none() {
+            ctx.viewer.request_redraw();
+        }
+        if !quiet {
+            for line in profile {
+                ctx.print(&line);
             }
-            (
-                None,
-                RaytraceSceneOutput::GpuViewport {
-                    width: w,
-                    height: h,
-                    profile_lines,
-                },
-            ) => {
-                ctx.viewer.request_redraw();
-                if !quiet {
-                    for line in &profile_lines {
-                        ctx.print(line);
-                    }
-                    ctx.print(&format!(
-                        " Ray: render time {:02}:{:02}:{:02}.{:02}  ({}x{})",
-                        elapsed.as_secs() / 3600,
-                        (elapsed.as_secs() % 3600) / 60,
-                        elapsed.as_secs() % 60,
-                        elapsed.subsec_millis() / 10,
-                        w,
-                        h
-                    ));
-                    ctx.print(
-                        " Ray trace complete. Use 'png filename' to save, or interact to dismiss.",
-                    );
-                }
-            }
-            (Some(_), RaytraceSceneOutput::GpuViewport { .. }) => {
-                return Err(CmdError::execution(
-                    "ray export unexpectedly produced a GPU viewport result".to_string(),
-                ));
-            }
-            (None, RaytraceSceneOutput::CpuImage { .. }) => {
-                return Err(CmdError::execution(
-                    "viewport ray unexpectedly produced CPU image data".to_string(),
-                ));
+            let elapsed = start.elapsed();
+            ctx.print(&format!(
+                " Ray: render time {:02}:{:02}:{:02}.{:02}  ({}x{})",
+                elapsed.as_secs() / 3600,
+                (elapsed.as_secs() % 3600) / 60,
+                elapsed.as_secs() % 60,
+                elapsed.subsec_millis() / 10,
+                final_width,
+                final_height
+            ));
+            if let Some(path) = export {
+                ctx.print(&format!(" Saved \"{}\"", path.display()));
+            } else {
+                ctx.print(
+                    " Ray trace complete. Use 'png filename' to save, or interact to dismiss.",
+                );
             }
         }
-
         Ok(())
     }
 }
@@ -221,6 +174,7 @@ mod tests {
         let requirements = RayCommand.runtime_requirements();
 
         assert!(requirements.contains(CommandRuntimeRequirements::GPU_COMMANDS));
+        assert!(requirements.contains(CommandRuntimeRequirements::GPU_PNG_EXPORT));
         assert!(requirements.contains(CommandRuntimeRequirements::RENDER_ARTIFACTS));
         assert!(!requirements.contains(CommandRuntimeRequirements::TRACE_GEOMETRY_STREAM));
         assert!(!requirements.contains(CommandRuntimeRequirements::DISPLAYED_GEOMETRY));

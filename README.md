@@ -190,6 +190,7 @@ ray 1920, 1080, 2
 png side.png
 ```
 
+For direct output and host compatibility, see the [raytracer guide](plugins/raytracer/README.md).
 Native PNG output omits viewport annotation text, including atom names and
 measurement labels, in both desktop and headless mode.
 

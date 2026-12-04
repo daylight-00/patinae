@@ -7,7 +7,7 @@ use patinae_scene::{
 
 use super::layout::{
     ArtifactPrimitiveMetadata, DownsampleInput, DownsampleParams, RaytraceDispatchInput,
-    MAX_OUTPUT_READBACK_BYTES, WORKGROUP_SIZE,
+    WORKGROUP_SIZE,
 };
 use super::resources::{buffer_entry, create_buffer, storage_layout, storage_usage, uniform_usage};
 use super::rt_profile_counts_enabled;
@@ -20,33 +20,12 @@ pub(super) struct DispatchGrid {
     pub(super) invocation_width: u32,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum RaytraceDispatchTarget {
-    CpuReadback,
-    ViewportGpu,
-}
-
-pub(super) enum RaytraceDispatchOutput {
-    CpuImage {
-        data: Vec<u8>,
-        profile_lines: Vec<String>,
-    },
-    ViewportGpu {
-        profile_lines: Vec<String>,
-    },
-}
-
-pub(super) struct RaytraceReadbacks {
-    pub(super) metadata: Option<ArtifactPrimitiveMetadata>,
-    pub(super) pixels: Option<Vec<u8>>,
-}
-
 pub(super) fn dispatch_raytrace(
     viewer: &mut dyn ViewerLike,
     input: RaytraceDispatchInput<'_>,
     batch_commands: &mut Vec<GpuBatchCommand>,
-    target: RaytraceDispatchTarget,
-) -> Result<RaytraceDispatchOutput, String> {
+    export: Option<&std::path::Path>,
+) -> Result<Vec<String>, String> {
     let params = input.params;
     let supersample = params.antialias.max(1);
     let render_width = params
@@ -57,15 +36,16 @@ pub(super) fn dispatch_raytrace(
         .height
         .checked_mul(supersample)
         .ok_or_else(|| "ray output height overflow".to_string())?;
-    let render_bytes = rgba_bytes(render_width, render_height, "ray render output")?;
-    let final_bytes = rgba_bytes(params.width, params.height, "ray final output")?;
-    if target == RaytraceDispatchTarget::CpuReadback && final_bytes > MAX_OUTPUT_READBACK_BYTES {
-        return Err(format!(
-            "ray output readback {} bytes exceeds the 64 MiB command ABI limit",
-            final_bytes
-        ));
-    }
-
+    let render_bytes = patinae_render::required_rgba_bytes(render_width, render_height)
+        .map_err(|e| e.to_string())?;
+    let max_dispatch_dimension = input.device_limits.max_compute_workgroups_per_dimension;
+    super::checked_storage_buffer_size(
+        render_bytes,
+        input.device_limits,
+        "supersampled ray output",
+    )?;
+    let ray_workgroups = [render_width.div_ceil(8), render_height.div_ceil(8), 1];
+    validate_workgroups(ray_workgroups, max_dispatch_dimension, "ray dispatch")?;
     let output_buffer = create_buffer(
         viewer,
         "ray.artifact.output_rgba",
@@ -148,8 +128,6 @@ pub(super) fn dispatch_raytrace(
         ],
     })?;
 
-    let ray_workgroups = [render_width.div_ceil(8), render_height.div_ceil(8), 1];
-    validate_workgroups(ray_workgroups, input.max_dispatch_dimension, "ray dispatch")?;
     super::set_profile_scope(batch_commands, super::PROFILE_SCOPE_RAYTRACE);
     batch_commands.push(GpuBatchCommand::DispatchCompute {
         pipeline,
@@ -167,7 +145,7 @@ pub(super) fn dispatch_raytrace(
                     dst_width: params.width,
                     dst_height: params.height,
                     factor: supersample,
-                    max_dispatch_dimension: input.max_dispatch_dimension,
+                    max_dispatch_dimension,
                 },
                 batch_commands,
             )?,
@@ -185,11 +163,12 @@ pub(super) fn dispatch_raytrace(
             size: std::mem::size_of::<ArtifactPrimitiveMetadata>() as u64,
         });
     }
-    if target == RaytraceDispatchTarget::CpuReadback {
-        batch_commands.push(GpuBatchCommand::ReadBuffer {
+    if let Some(path) = export {
+        batch_commands.push(GpuBatchCommand::SaveRgbaPng {
             buffer: final_buffer,
-            offset: 0,
-            size: final_bytes,
+            width: params.width,
+            height: params.height,
+            path: path.to_owned(),
         });
     }
 
@@ -197,7 +176,7 @@ pub(super) fn dispatch_raytrace(
     let batch_command_count = batch_commands.len();
     let batch = GpuSubmitBatch {
         label: Some("ray.artifact.batch".to_string()),
-        wait_for_completion: target == RaytraceDispatchTarget::ViewportGpu,
+        wait_for_completion: export.is_none(),
         commands: std::mem::take(batch_commands),
     };
     let result = viewer.gpu_submit_batch(batch)?;
@@ -205,13 +184,13 @@ pub(super) fn dispatch_raytrace(
     super::push_profile_line(
         &mut profile_lines,
         format!(
-            "patinae.rt_profile plugin.gpu_batch_ms={} batch_commands={} ray_workgroups={}x{} downsample_mode={} final_readback_bytes={} metadata_readback_bytes={}",
+            "patinae.rt_profile plugin.gpu_batch_ms={} batch_commands={} ray_workgroups={}x{} downsample_mode={} export_png={} metadata_readback_bytes={}",
             batch_start.elapsed().as_millis(),
             batch_command_count,
             ray_workgroups[0],
             ray_workgroups[1],
             downsample_mode,
-            if target == RaytraceDispatchTarget::CpuReadback { final_bytes } else { 0 },
+            export.is_some(),
             if metadata_readback_enabled {
                 std::mem::size_of::<ArtifactPrimitiveMetadata>() as u64
             } else {
@@ -233,8 +212,11 @@ pub(super) fn dispatch_raytrace(
         ),
     );
 
-    let readbacks = split_raytrace_readbacks(target, metadata_readback_enabled, result.readbacks)?;
-    if let Some(metadata) = readbacks.metadata {
+    if result.readbacks.len() != usize::from(metadata_readback_enabled) {
+        return Err("unexpected number of ray metadata readbacks".into());
+    }
+    if let Some(bytes) = result.readbacks.first() {
+        let metadata = decode_primitive_metadata_readback(bytes)?;
         super::push_profile_line(
             &mut profile_lines,
             format!(
@@ -252,49 +234,10 @@ pub(super) fn dispatch_raytrace(
             ),
         );
     }
-    match target {
-        RaytraceDispatchTarget::CpuReadback => {
-            let Some(pixels) = readbacks.pixels else {
-                return Err("ray GPU export batch returned no pixel readback".to_string());
-            };
-            Ok(RaytraceDispatchOutput::CpuImage {
-                data: pixels,
-                profile_lines,
-            })
-        }
-        RaytraceDispatchTarget::ViewportGpu => {
-            viewer.set_viewport_gpu_image_from_buffer(final_buffer, params.width, params.height)?;
-            Ok(RaytraceDispatchOutput::ViewportGpu { profile_lines })
-        }
+    if export.is_none() {
+        viewer.set_viewport_gpu_image_from_buffer(final_buffer, params.width, params.height)?;
     }
-}
-
-pub(super) fn split_raytrace_readbacks(
-    target: RaytraceDispatchTarget,
-    metadata_readback_enabled: bool,
-    mut readbacks: Vec<Vec<u8>>,
-) -> Result<RaytraceReadbacks, String> {
-    let expected = usize::from(metadata_readback_enabled)
-        + usize::from(target == RaytraceDispatchTarget::CpuReadback);
-    if readbacks.len() != expected {
-        return Err(format!(
-            "ray GPU batch returned {} readbacks, expected {expected}",
-            readbacks.len()
-        ));
-    }
-
-    let metadata = if metadata_readback_enabled {
-        Some(decode_primitive_metadata_readback(&readbacks.remove(0))?)
-    } else {
-        None
-    };
-    let pixels = if target == RaytraceDispatchTarget::CpuReadback {
-        Some(readbacks.remove(0))
-    } else {
-        None
-    };
-
-    Ok(RaytraceReadbacks { metadata, pixels })
+    Ok(profile_lines)
 }
 
 fn profile_percent(numerator: u32, denominator: u32) -> String {

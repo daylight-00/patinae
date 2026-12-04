@@ -2,7 +2,7 @@ use patinae_plugin::prelude::ViewerLike;
 use patinae_scene::GpuDeviceLimits;
 
 use super::batch::TriangleBuildWindow;
-use super::dispatch::{self, RaytraceDispatchTarget};
+use super::dispatch;
 use super::layout::{
     ArtifactTriangle, BvhBuffers, BvhBuildInput, FinalizeStreamingMetadataParams, PrimitiveBuffers,
     PrimitiveCounts, RaytraceDispatchInput, MAX_ENCODED_PRIMITIVE_INDEX,
@@ -12,7 +12,7 @@ use super::resources::{
     checked_storage_buffer_size, checked_storage_bytes, create_buffer, storage_bytes_for_device,
     storage_usage,
 };
-use super::{batch, bvh, metadata, visibility, RaytraceArtifactOutput, RaytraceArtifactTarget};
+use super::{batch, bvh, metadata, visibility};
 use crate::bvh::BvhNode;
 use crate::gpu::RaytraceParams;
 use crate::primitive::{GpuCapsule, GpuCylinder, GpuSphere};
@@ -144,8 +144,8 @@ pub(super) fn raytrace_streamed_artifacts(
     plan: &ArtifactPlan<'_>,
     device_limits: &GpuDeviceLimits,
     params: &RaytraceParams,
-    target: RaytraceArtifactTarget,
-) -> Result<RaytraceArtifactOutput, String> {
+    export: Option<&std::path::Path>,
+) -> Result<Vec<String>, String> {
     let max_dispatch_dimension = device_limits.max_compute_workgroups_per_dimension;
     let chunk_shape = choose_streaming_chunk_shape(plan, device_limits, max_dispatch_dimension)?;
     let mut batch_commands = Vec::new();
@@ -435,7 +435,7 @@ pub(super) fn raytrace_streamed_artifacts(
         ),
     );
 
-    match dispatch::dispatch_raytrace(
+    profile_lines.extend(dispatch::dispatch_raytrace(
         viewer,
         RaytraceDispatchInput {
             params,
@@ -444,31 +444,12 @@ pub(super) fn raytrace_streamed_artifacts(
             counts: capacity_counts,
             metadata: primitive_metadata,
             bvh_node_count: bvh_shape.node_count,
-            max_dispatch_dimension,
+            device_limits,
         },
         &mut batch_commands,
-        match target {
-            RaytraceArtifactTarget::CpuReadback => RaytraceDispatchTarget::CpuReadback,
-            RaytraceArtifactTarget::ViewportGpu => RaytraceDispatchTarget::ViewportGpu,
-        },
-    )? {
-        dispatch::RaytraceDispatchOutput::CpuImage {
-            data,
-            profile_lines: mut dispatch_profile_lines,
-        } => {
-            profile_lines.append(&mut dispatch_profile_lines);
-            Ok(RaytraceArtifactOutput::CpuImage {
-                data,
-                profile_lines,
-            })
-        }
-        dispatch::RaytraceDispatchOutput::ViewportGpu {
-            profile_lines: mut dispatch_profile_lines,
-        } => {
-            profile_lines.append(&mut dispatch_profile_lines);
-            Ok(RaytraceArtifactOutput::ViewportGpu { profile_lines })
-        }
-    }
+        export,
+    )?);
+    Ok(profile_lines)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

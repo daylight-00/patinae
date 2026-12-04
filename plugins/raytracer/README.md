@@ -116,3 +116,12 @@ result also warrants checking which objects and representations are visible.
 - [panel.rs](src/panel.rs): rendering panel.
 - [artifact_gpu](src/artifact_gpu): native renderer artifact processing and GPU work.
 - [shaders](src/shaders): ray tracing, edge detection, and compositing.
+
+### Native PNG export
+
+The raytracer declares `GPU_PNG_EXPORT` for the entire `ray` command, including
+renders without a filename. Install a host that supports this capability.
+With `ray width=4097, height=4096, antialias=1, filename=output.png`, the
+host writes the final GPU buffer directly to PNG and preserves the current
+viewport image. Both direct export and `ray` followed by `png` support images
+larger than the plugin message limit, subject to GPU resource limits.

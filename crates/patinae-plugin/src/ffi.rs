@@ -63,13 +63,16 @@ pub const COMMAND_RUNTIME_TRACE_GEOMETRY_STREAM: u64 = 1 << 2;
 pub const COMMAND_RUNTIME_GPU_COMMANDS: u64 = 1 << 3;
 /// Command runtime input: renderer-owned GPU artifact snapshot.
 pub const COMMAND_RUNTIME_RENDER_ARTIFACTS: u64 = 1 << 4;
+/// Command uses the additive GPU batch PNG export operation.
+pub const COMMAND_RUNTIME_GPU_PNG_EXPORT: u64 = 1 << 5;
 
 /// Runtime input bits known by this ABI.
 pub const KNOWN_COMMAND_RUNTIME_REQUIREMENTS: u64 = COMMAND_RUNTIME_DISPLAYED_GEOMETRY
     | COMMAND_RUNTIME_FULL_SESSION
     | COMMAND_RUNTIME_TRACE_GEOMETRY_STREAM
     | COMMAND_RUNTIME_GPU_COMMANDS
-    | COMMAND_RUNTIME_RENDER_ARTIFACTS;
+    | COMMAND_RUNTIME_RENDER_ARTIFACTS
+    | COMMAND_RUNTIME_GPU_PNG_EXPORT;
 
 /// Panel runtime input: full serialized scene session.
 pub const PANEL_RUNTIME_FULL_SESSION: u64 = 1 << 0;

@@ -421,46 +421,6 @@ fn primitive_metadata_readback_decodes_layout() {
 }
 
 #[test]
-fn raytrace_readback_split_preserves_export_pixels_after_debug_metadata() {
-    let metadata = ArtifactPrimitiveMetadata {
-        sphere_count: 1,
-        cylinder_count: 0,
-        capsule_count: 0,
-        triangle_count: 7,
-        primitive_count: 8,
-        triangle_capacity: 16,
-        visible_triangle_count: 7,
-        overflow: 1,
-    };
-    let pixels = vec![9_u8; 16];
-
-    let readbacks = dispatch::split_raytrace_readbacks(
-        dispatch::RaytraceDispatchTarget::CpuReadback,
-        true,
-        vec![bytemuck::bytes_of(&metadata).to_vec(), pixels.clone()],
-    )
-    .expect("split readbacks");
-
-    let decoded = readbacks.metadata.expect("metadata");
-    assert_eq!(decoded.triangle_count, 7);
-    assert_eq!(decoded.overflow, 1);
-    assert_eq!(readbacks.pixels.expect("pixels"), pixels);
-}
-
-#[test]
-fn raytrace_viewport_readback_split_allows_zero_default_readbacks() {
-    let readbacks = dispatch::split_raytrace_readbacks(
-        dispatch::RaytraceDispatchTarget::ViewportGpu,
-        false,
-        Vec::new(),
-    )
-    .expect("split readbacks");
-
-    assert!(readbacks.metadata.is_none());
-    assert!(readbacks.pixels.is_none());
-}
-
-#[test]
 fn artifact_wgsl_modules_parse_and_validate() {
     let modules: [(&str, String); 11] = [
         ("ray.main", shaders::RAYTRACE.to_string()),
