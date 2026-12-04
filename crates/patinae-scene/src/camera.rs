@@ -169,6 +169,14 @@ impl SceneView {
         translate_position * self.rotation.clone() * translate_to_origin
     }
 
+    /// Camera-to-world transform. Invert the two translations and the rigid
+    /// rotation in reverse order, including views exactly on a principal axis.
+    pub fn inverse_view_matrix(&self) -> Mat4 {
+        Mat4::new_translation(self.origin)
+            * self.rotation.transpose()
+            * Mat4::new_translation(self.position)
+    }
+
     /// Compute the projection matrix
     pub fn projection_matrix(&self, aspect: f32, projection: Projection) -> Mat4 {
         match projection {
@@ -896,6 +904,29 @@ mod tests {
         let view = SceneView::default();
         assert_eq!(view.fov, 14.0);
         assert!(view.position.z > 0.0); // Camera distance from origin (positive)
+    }
+
+    #[test]
+    fn pymol_view_round_trips_rotation_translation_clipping_and_projection() {
+        let mut view = SceneView::default();
+        for angle in [35.0, -35.0] {
+            let values = [
+                0., 1., 0., -1., 0., 0., 0., 0., 1., 1., -1., -20., 1., 0., 0., 10., 40., angle,
+            ];
+            let ortho = view.apply_pymol_command_view(values);
+            assert_eq!(ortho, angle > 0.0);
+            assert_eq!(view.pymol_command_view(ortho), values);
+            assert_eq!(
+                (view.view_matrix() * view.inverse_view_matrix()).data,
+                Mat4::new_identity().data
+            );
+        }
+        for flag in [0.0, 1.0] {
+            let mut values = view.pymol_command_view(true);
+            values[17] = flag;
+            assert_eq!(view.apply_pymol_command_view(values), flag == 1.0);
+            assert_eq!(view.fov, 35.0);
+        }
     }
 
     #[test]
