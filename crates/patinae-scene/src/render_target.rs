@@ -23,6 +23,16 @@ use patinae_render::{
 /// Headless-renderable target. The host owns the GPU resources and
 /// implements `capture_png` however it wishes.
 pub trait CaptureRenderer {
+    /// Observe device errors outside plugin artifact lifetimes and advance recovery.
+    fn check_gpu_health(
+        &mut self,
+        _registry: &mut ObjectRegistry,
+        _settings: &Settings,
+        _completed: bool,
+    ) -> Result<(), ViewerError> {
+        Ok(())
+    }
+
     /// Shared device, exposed for commands that need raw GPU handles.
     fn gpu_device(&self) -> &Arc<wgpu::Device>;
     /// Shared queue, exposed for commands that need raw GPU handles.

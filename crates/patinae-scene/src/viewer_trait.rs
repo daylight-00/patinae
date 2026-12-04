@@ -694,6 +694,11 @@ pub trait ViewerLike {
     // GPU Access — Optional Overrides
     // =========================================================================
 
+    /// Check a GPU command boundary. A completed operation may end a recovery retry.
+    fn check_gpu_health(&mut self, _completed: bool) -> Result<(), String> {
+        Ok(())
+    }
+
     /// Get the wgpu device (if available)
     fn gpu_device(&self) -> Option<&wgpu::Device> {
         None

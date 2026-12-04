@@ -17,13 +17,13 @@ use patinae_color::{NamedPalette, ThemedPalette};
 use patinae_render::{
     copy_rgba_buffer_to_viewport_texture, is_wgpu_oom, render_memory_policy_from_settings,
     DisplayedGeometry, GeometryExportOptions, GpuViewportImage, RenderArtifactSnapshot,
-    RenderConfig, RenderInput, RenderMemoryPolicy, RenderMemoryProfile, RenderMemoryRecoveryStage,
-    RenderState, SceneLod, TraceGeometryChunk,
+    RenderConfig, RenderInput, RenderMemoryPolicy, RenderMemoryProfile, RenderMemoryRecoveryAction,
+    RenderMemoryRecoveryStage, RenderState, SceneLod, TraceGeometryChunk,
 };
 #[cfg(feature = "gui")]
 use patinae_render::{
     estimate_texture_2d_bytes, picking::readback::PendingPick, GpuMemoryCategory,
-    GpuMemorySnapshot, GpuMemoryUsage, RenderMemoryRecoveryAction, RenderSyncTimings,
+    GpuMemorySnapshot, GpuMemoryUsage, RenderSyncTimings,
 };
 use patinae_scene::bridge::{
     configure_frame_effects, frame_uniforms_from_camera, visit_render_scene_deferred,
@@ -77,9 +77,8 @@ impl WgpuErrorFlags {
         self.oom.swap(false, Ordering::Relaxed)
     }
 
-    #[cfg(feature = "gui")]
-    fn take_device_lost(&self) -> bool {
-        self.device_lost.swap(false, Ordering::Relaxed)
+    fn device_lost(&self) -> bool {
+        self.device_lost.load(Ordering::Relaxed)
     }
 }
 

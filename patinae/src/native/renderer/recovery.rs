@@ -9,7 +9,6 @@ impl NativeRenderer {
             return;
         }
         self.last_registry_generation = generation;
-        let _ = self.wgpu_errors.take_oom();
 
         if self.recovery.is_normal() {
             return;
@@ -49,7 +48,7 @@ impl NativeRenderer {
             }
             log::error!("Renderer frame captured unexpected WGPU error: {error}");
         }
-        if self.wgpu_errors.take_device_lost() {
+        if self.wgpu_errors.device_lost() {
             return Err(ViewportRenderFailure::DeviceLost);
         }
         if self.wgpu_errors.take_oom() {
@@ -58,66 +57,45 @@ impl NativeRenderer {
         texture.map_err(|_| ViewportRenderFailure::ResourceLimit)
     }
 
-    #[cfg(feature = "gui")]
-    pub(super) fn recover_after_oom(&mut self, session: &mut Session) -> ViewportRenderOutcome {
+    pub(super) fn recover_after_oom(&mut self, registry: &mut ObjectRegistry) -> Option<String> {
         match self.recovery.advance_after_oom() {
             RenderMemoryRecoveryAction::RetryAfterDefrag { profile } => {
-                self.prepare_oom_retry(session);
-                log::warn!(
-                    "renderer GPU OOM under profile {}; compacted SceneStore and retrying once",
-                    profile
-                );
-                ViewportRenderOutcome::recovery(None, true)
+                self.prepare_oom_retry(registry);
+                log::warn!("Renderer GPU OOM under {profile} profile; compacted SceneStore");
+                None
             }
             RenderMemoryRecoveryAction::SwitchProfile { effective_profile } => {
                 self.rebuild_for_profile(effective_profile);
-                session.registry.mark_all_dirty();
-                self.last_registry_generation = session.registry.generation();
-                ViewportRenderOutcome::recovery(
-                    Some(format!(
-                        "Renderer memory profile switched to {} after confirmed GPU memory pressure.",
-                        effective_profile
-                    )),
-                    true,
-                )
+                registry.mark_all_dirty();
+                self.last_registry_generation = registry.generation();
+                Some(format!("Renderer memory profile switched to {effective_profile} after GPU memory pressure."))
             }
             RenderMemoryRecoveryAction::Blocked { last_profile } => {
                 self.drop_transient_resources();
-                ViewportRenderOutcome::recovery(
-                    Some(format!(
-                        "Renderer stopped retrying after GPU memory pressure in {} profile; reduce visible representations or load a smaller scene.",
-                        last_profile
-                    )),
-                    false,
-                )
+                Some(format!("Renderer stopped retrying after GPU memory pressure in {last_profile} profile; reduce visible representations or load a smaller scene."))
             }
         }
     }
 
-    #[cfg(feature = "gui")]
-    pub(super) fn block_after_device_loss(&mut self) -> ViewportRenderOutcome {
-        let base_profile = self.recovery.base_profile();
-        let last_profile = self.recovery.effective_profile();
+    pub(super) fn block_after_device_loss(&mut self) -> Option<String> {
+        if self.recovery.is_blocked() {
+            return None;
+        }
         self.recovery = RenderMemoryRecoveryStage::Blocked {
-            base_profile,
-            last_profile,
+            base_profile: self.recovery.base_profile(),
+            last_profile: self.recovery.effective_profile(),
         };
         self.drop_transient_resources();
-        ViewportRenderOutcome::recovery(
-            Some("GPU device was lost; rendering is paused for this session state.".to_string()),
-            false,
-        )
+        Some("GPU device was lost; restart the renderer.".into())
     }
 
-    // Renderer-owned invalidation must be acknowledged immediately: it is not
-    // a user scene change and must not reset the next recovery step.
-    #[cfg(feature = "gui")]
-    pub(super) fn prepare_oom_retry(&mut self, session: &mut Session) {
+    // Renderer-owned invalidation must not reset the next recovery step.
+    fn prepare_oom_retry(&mut self, registry: &mut ObjectRegistry) {
         self.drop_transient_resources();
         let compaction = self.state.force_scene_store_compaction();
         self.state.drop_unused_optional_targets();
-        session.registry.mark_all_dirty();
-        self.last_registry_generation = session.registry.generation();
+        registry.mark_all_dirty();
+        self.last_registry_generation = registry.generation();
         if compaction.ran {
             log::info!(
                 "renderer OOM recovery compacted SceneStore: capacity_before={:.2} MiB orphaned_before={:.2} MiB moved_objects={}",
@@ -189,9 +167,10 @@ impl NativeRenderer {
     }
 }
 
-#[cfg(all(test, feature = "gui"))]
+#[cfg(test)]
 mod tests {
     use super::*;
+    use patinae_scene::Session;
 
     #[test]
     #[ignore = "requires a native GPU to exercise viewport rebuilds"]
@@ -218,14 +197,17 @@ mod tests {
         let mut session = Session::new();
         viewport.refresh_recovery_for_scene_change(&mut session.registry);
 
-        for (expected, redraw) in [
+        for (expected, can_retry) in [
             (RenderMemoryProfile::Performance, true),
             (RenderMemoryProfile::Balanced, true),
             (RenderMemoryProfile::Lite, true),
             (RenderMemoryProfile::Lite, false),
         ] {
-            let outcome = viewport.recover_after_oom(&mut session);
-            assert_eq!(outcome.request_redraw, redraw);
+            viewport.wgpu_errors.mark_oom();
+            assert!(viewport
+                .check_gpu_health(&mut session.registry, &session.settings, false)
+                .is_err());
+            assert_eq!(!viewport.recovery.is_blocked(), can_retry);
             let stage = viewport.recovery;
             assert_eq!(stage.effective_profile(), expected);
             viewport.refresh_recovery_for_scene_change(&mut session.registry);
@@ -235,9 +217,9 @@ mod tests {
             assert_eq!(viewport.recovery, stage);
         }
         assert!(viewport.recovery.is_blocked());
-        let outcome = viewport.render(&mut session, 1, 1);
-        assert!(!outcome.request_redraw);
-        assert!(!outcome.present_frame);
+        assert!(viewport
+            .check_gpu_health(&mut session.registry, &session.settings, false)
+            .is_err());
 
         session.registry.invalidate();
         viewport.refresh_recovery_for_scene_change(&mut session.registry);
@@ -246,5 +228,15 @@ mod tests {
             viewport.config.memory.profile,
             RenderMemoryProfile::Performance
         );
+        viewport.wgpu_errors.mark_device_lost();
+        for _ in 0..2 {
+            session.registry.invalidate();
+            assert!(viewport
+                .check_gpu_health(&mut session.registry, &session.settings, false)
+                .unwrap_err()
+                .to_string()
+                .contains("device lost"));
+            assert!(viewport.recovery.is_blocked());
+        }
     }
 }

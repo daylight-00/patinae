@@ -159,6 +159,9 @@ profiles and configuration.
 
 ### Native headless rendering
 
+Native execution requires a hardware adapter by default. For headless testing
+on a CPU Vulkan driver, explicitly set `PATINAE_ALLOW_SOFTWARE_GPU=1`.
+
 Run a PML script without opening a window. The default build supports both
 desktop and headless execution. To build the headless-only executable and raytracer:
 
@@ -217,7 +220,9 @@ PATINAE_IPC_SOCKET="$socket_dir/control.sock" patinae --headless
 Connect with the existing IPC protocol, send `Execute` requests, and use
 `WaitTask` for returned task IDs. Reconnecting retains the scene. `Quit`
 replies with `Closing` and releases the listener. An occupied socket path or
-a missing IPC plugin causes startup to fail. After a forced termination,
+a missing IPC plugin causes startup to fail. A GPU memory exhaustion error fails
+the current command. The renderer prepares its recovery profile for the next
+request. A lost GPU device requires restarting the process. After a forced termination,
 use a fresh private directory or remove the old socket after confirming the
 previous process has stopped.
 
