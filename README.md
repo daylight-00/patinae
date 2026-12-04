@@ -157,6 +157,51 @@ panels, mouse picking, native file workflows, and a GPU viewport.
 See [Renderer Memory Profiles](docs/render-memory-profiles.md) for GPU memory
 profiles and configuration.
 
+### Native headless batches
+
+Run a PML script without opening a window. The default build supports both
+desktop and batch execution. To build only the batch executable and raytracer:
+
+```sh
+cargo build --release --locked -p patinae --no-default-features --features headless
+cargo build --release --locked -p raytracer-plugin
+```
+
+Install the matching raytracer using the [native plugin instructions](plugins/README.md),
+then run `patinae --headless batch.pml`. For a desktop-only build, use
+`--no-default-features --features gui`. A batch reuses one native GPU device
+across its commands. Relative structure and output paths use the working
+directory. The logical viewport defaults to 1024 × 768.
+
+```pml
+load protein.cif, sample
+show cartoon, sample
+orient sample
+png raster.png, 1920, 1080
+ray 1920, 1080, 2
+png front.png
+turn y, 90
+ray 1920, 1080, 2
+png side.png
+```
+
+Use `ray` followed by `png` for large images. This keeps the ray result on the
+device until the host reads it for PNG encoding. Direct `ray filename=...`
+returns pixels through the plugin ABI. Both the raw pixel readback and the
+encoded response must fit the 64 MiB limit. The encoded size depends on the
+pixel values. Device memory and texture limits apply to both paths.
+
+Batch mode waits for the script and its child tasks. Let the script end at EOF.
+A script failure or an interrupting `quit` returns a nonzero exit status.
+Files written by earlier commands are retained. With the matching
+[embedded Python plugin](plugins/python/README.md) installed, `run child.py`
+and `patinae --headless script.py` use the same host. On Linux, if importing a
+CPython extension reports an undefined Python symbol, preload the shared
+`libpython` linked by the plugin when launching the batch.
+
+To exercise both output paths, image invalidation and nested script failure, run
+`scripts/test-headless.sh /path/to/patinae` with the raytracer available.
+
 ## Python And Notebooks
 
 The `patinae` Python package exposes a familiar command object for scripting,

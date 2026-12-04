@@ -124,6 +124,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: make test-abi
 
+      - name: Exercise native headless rendering with a Vulkan adapter
+        run: |
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+          cargo build --locked -p patinae -p raytracer-plugin --no-default-features --features patinae/headless
+          mkdir -p target/debug/plugins
+          cp target/debug/libraytracer_plugin.so target/debug/plugins/
+          scripts/test-headless.sh target/debug/patinae
+
   bindings:
     name: Web and Python bindings
     runs-on: ubuntu-latest

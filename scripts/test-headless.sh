@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Run with a native adapter and the matching raytracer plugin installed.
+set -euo pipefail
+binary=$(realpath "${1:?usage: test-headless.sh /path/to/patinae}")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+unset DISPLAY WAYLAND_DISPLAY
+export PATINAE_CONFIG_DIR="$work/config"
+cat > sample.xyz <<'XYZ'
+4
+asymmetric scene
+C 0 0 0
+O 1.3 0 0
+N 0 2.2 0.5
+S 2 -1 1
+XYZ
+cat > 'batch test.pml' <<'PML'
+load sample.xyz, sample
+show spheres, sample
+orient sample
+ray 256, 192, 1
+png front.png
+png repeated.png
+turn y, 55
+png turned-raster.png, 256, 192
+ray 256, 192, 1
+png turned-ray.png
+ray 256, 192, 1, direct.png
+delete sample
+load sample.xyz, sample
+show spheres, sample
+orient sample
+png replacement.png, 256, 192
+PML
+"$binary" --headless 'batch test.pml'
+cat > reference.pml <<'PML'
+load sample.xyz, sample
+show spheres, sample
+orient sample
+png reference-front.png, 256, 192
+turn y, 55
+png reference-side.png, 256, 192
+PML
+"$binary" --headless reference.pml
+cmp front.png repeated.png
+cmp turned-ray.png direct.png
+cmp turned-raster.png reference-side.png
+cmp replacement.png reference-front.png
+if cmp -s front.png turned-ray.png; then
+    echo 'The ray image did not change after rotating the asymmetric scene' >&2
+    exit 1
+fi
+cat > broken.pml <<'PML'
+load missing-file.pdb
+png unreachable.png
+PML
+printf '@broken.pml\n' > parent.pml
+if "$binary" --headless parent.pml || test -e unreachable.png; then
+    echo 'Expected the nested script failure to stop the batch' >&2
+    exit 1
+fi
