@@ -10,6 +10,8 @@ documentation.workspace = true
 
 [features]
 default = []
+# Shared file publication and GPU error scopes for native hosts.
+native-capture = ["dep:pollster", "dep:tempfile"]
 # Read-only native budget queries. Browser and other portable clients opt out.
 native-memory = ["dep:objc2-metal", "dep:ash", "dep:windows"]
 # Build-time instrumentation: per-pass GPU timestamps + CPU phase markers
@@ -34,6 +36,8 @@ web-time = "1"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rayon = { workspace = true }
+tempfile = { version = "3", optional = true }
+pollster = { version = "0.4", optional = true }
 
 [dev-dependencies]
 pollster = "0.4"

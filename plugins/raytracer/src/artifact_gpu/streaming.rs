@@ -12,7 +12,7 @@ use super::resources::{
     checked_storage_buffer_size, checked_storage_bytes, create_buffer, storage_bytes_for_device,
     storage_usage,
 };
-use super::{batch, bvh, metadata, visibility, RaytraceArtifactOutput};
+use super::{batch, bvh, metadata, visibility};
 use crate::bvh::BvhNode;
 use crate::gpu::RaytraceParams;
 use crate::primitive::{GpuCapsule, GpuCylinder, GpuSphere};
@@ -144,8 +144,8 @@ pub(super) fn raytrace_streamed_artifacts(
     plan: &ArtifactPlan<'_>,
     device_limits: &GpuDeviceLimits,
     params: &RaytraceParams,
-    output_layout: RayOutputLayout,
-) -> Result<RaytraceArtifactOutput, String> {
+    output_layout: RayOutputLayout<'_>,
+) -> Result<Vec<String>, String> {
     let max_dispatch_dimension = device_limits.max_compute_workgroups_per_dimension;
     let chunk_shape = choose_streaming_chunk_shape(plan, device_limits, max_dispatch_dimension)?;
     let mut batch_commands = Vec::new();
@@ -435,7 +435,7 @@ pub(super) fn raytrace_streamed_artifacts(
         ),
     );
 
-    match dispatch::dispatch_raytrace(
+    profile_lines.extend(dispatch::dispatch_raytrace(
         viewer,
         RaytraceDispatchInput {
             params,
@@ -448,24 +448,8 @@ pub(super) fn raytrace_streamed_artifacts(
         },
         &mut batch_commands,
         output_layout,
-    )? {
-        dispatch::RaytraceDispatchOutput::CpuImage {
-            data,
-            profile_lines: mut dispatch_profile_lines,
-        } => {
-            profile_lines.append(&mut dispatch_profile_lines);
-            Ok(RaytraceArtifactOutput::CpuImage {
-                data,
-                profile_lines,
-            })
-        }
-        dispatch::RaytraceDispatchOutput::ViewportGpu {
-            profile_lines: mut dispatch_profile_lines,
-        } => {
-            profile_lines.append(&mut dispatch_profile_lines);
-            Ok(RaytraceArtifactOutput::ViewportGpu { profile_lines })
-        }
-    }
+    )?);
+    Ok(profile_lines)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

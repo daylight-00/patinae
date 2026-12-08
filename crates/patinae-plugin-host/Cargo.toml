@@ -16,7 +16,7 @@ patinae-cmd = { workspace = true }
 patinae-framework = { workspace = true }
 patinae-mol = { workspace = true }
 patinae-plugin = { workspace = true }
-patinae-render = { workspace = true }
+patinae-render = { workspace = true, features = ["native-capture"] }
 patinae-scene = { workspace = true, features = ["render-bridge"] }
 patinae-select = { workspace = true }
 patinae-settings = { workspace = true }
@@ -28,6 +28,7 @@ wgpu = { workspace = true }
 libc = "0.2"
 
 [dev-dependencies]
+image = { workspace = true }
 tempfile = "3"
 pollster = "0.4"
 serde_json = { workspace = true }

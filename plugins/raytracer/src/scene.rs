@@ -29,7 +29,7 @@ fn compute_reflect_scale(light_count: i32, light_dirs: &[[f32; 3]]) -> f32 {
     }
 }
 
-use crate::artifact_gpu::{RayOutputLayout, RaytraceDispatchTarget};
+use crate::artifact_gpu::RayOutputLayout;
 use crate::gpu::RaytraceParams;
 use crate::settings::{RaytraceSettings, ResolvedRaySettings};
 
@@ -41,20 +41,6 @@ use crate::settings::{RaytraceSettings, ResolvedRaySettings};
 pub(crate) enum RaytraceSceneError {
     #[error("Render artifact ray path failed: {0}")]
     RenderArtifacts(String),
-}
-
-pub(crate) enum RaytraceSceneOutput {
-    CpuImage {
-        data: Vec<u8>,
-        width: u32,
-        height: u32,
-        profile_lines: Vec<String>,
-    },
-    GpuViewport {
-        width: u32,
-        height: u32,
-        profile_lines: Vec<String>,
-    },
 }
 
 /// Resolve all raytracing settings from the app settings and plugin settings.
@@ -198,8 +184,8 @@ pub(crate) fn raytrace_scene(
     final_width: u32,
     final_height: u32,
     antialias: u32,
-    target: RaytraceDispatchTarget,
-) -> Result<RaytraceSceneOutput, RaytraceSceneError> {
+    export: Option<&std::path::Path>,
+) -> Result<Vec<String>, RaytraceSceneError> {
     let rt_settings = resolve_raytrace_settings(
         viewer.settings(),
         viewer.named_palette(),
@@ -226,7 +212,7 @@ pub(crate) fn raytrace_scene(
         .with_settings(rt_settings);
 
     let output =
-        RayOutputLayout::new(&params, target).map_err(RaytraceSceneError::RenderArtifacts)?;
+        RayOutputLayout::new(&params, export).map_err(RaytraceSceneError::RenderArtifacts)?;
     viewer.prepare_render();
     let snapshot = viewer
         .open_render_artifact_snapshot()
@@ -240,24 +226,7 @@ pub(crate) fn raytrace_scene(
             "failed to close render artifact snapshot: {err}"
         )));
     }
-    match render_result? {
-        crate::artifact_gpu::RaytraceArtifactOutput::CpuImage {
-            data,
-            profile_lines,
-        } => Ok(RaytraceSceneOutput::CpuImage {
-            data,
-            width: final_width,
-            height: final_height,
-            profile_lines,
-        }),
-        crate::artifact_gpu::RaytraceArtifactOutput::ViewportGpu { profile_lines } => {
-            Ok(RaytraceSceneOutput::GpuViewport {
-                width: final_width,
-                height: final_height,
-                profile_lines,
-            })
-        }
-    }
+    render_result
 }
 
 // ---------------------------------------------------------------------------

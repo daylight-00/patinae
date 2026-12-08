@@ -488,6 +488,9 @@ impl CommandRuntimeRequirements {
     /// The command needs renderer-owned GPU artifact handles.
     pub const RENDER_ARTIFACTS: Self = Self { bits: 1 << 4 };
 
+    /// The command uses host-side PNG export from a GPU batch.
+    pub const GPU_PNG_EXPORT: Self = Self { bits: 1 << 5 };
+
     /// Builds requirements from raw ABI bits.
     pub const fn from_bits(bits: u64) -> Self {
         Self { bits }

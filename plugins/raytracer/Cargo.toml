@@ -39,9 +39,6 @@ lin_alg = { workspace = true }
 # GPU data
 bytemuck = { workspace = true }
 
-# Image export
-image = { workspace = true }
-
 # Logging
 log = { workspace = true }
 

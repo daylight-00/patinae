@@ -88,5 +88,6 @@ pub use stats_history::FrameStatsHistory;
 pub use uniforms::FrameUniforms;
 #[doc(inline)]
 pub use viewport_image::{
-    copy_rgba_buffer_to_viewport_texture, GpuViewportImage, GpuViewportImageError,
+    copy_rgba_buffer_to_viewport_texture, required_rgba_bytes, GpuViewportImage,
+    GpuViewportImageError,
 };

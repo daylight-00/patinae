@@ -1,5 +1,5 @@
 //! Scene preparation shared by native viewport and windowless raster captures.
-use std::io::Seek;
+use patinae_render::capture::{publish_rgba_png, CaptureErrorScopes};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -46,7 +46,7 @@ pub fn capture_png(
                 state.set_clear_color(clear_color, settings.ui.opaque_background);
                 patinae_render::capture::capture_image(state, width, height, &frame, input)
             })?;
-            publish_png(path, &image).map_err(|error| {
+            publish_rgba_png(path, image.width(), image.height(), &image).map_err(|error| {
                 ViewerError::capture_error(format!("PNG {}: {error}", path.display()))
             })
         },
@@ -85,17 +85,10 @@ pub(crate) fn checked_gpu<T>(
     device: &wgpu::Device,
     work: impl FnOnce() -> T,
 ) -> Result<T, wgpu::Error> {
-    let oom = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
-    let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
-    let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let scopes = CaptureErrorScopes::begin(device);
     let result = work();
-    let validation = pollster::block_on(validation.pop());
-    let internal = pollster::block_on(internal.pop());
-    let oom = pollster::block_on(oom.pop());
-    match oom.or(internal).or(validation) {
-        Some(error) => Err(error),
-        None => Ok(result),
-    }
+    scopes.finish()?;
+    Ok(result)
 }
 
 /// The last completed image supplied to a native viewport.
@@ -148,21 +141,11 @@ impl StoredViewportImage {
         let rgba = errors.checked(&ctx.device, || image.read_rgba(&ctx.device, &ctx.queue))?;
         let pixels = image::RgbaImage::from_raw(image.width, image.height, rgba)
             .ok_or_else(|| ViewerError::capture_error("Invalid viewport image size"))?;
-        publish_png(path, &pixels).map_err(|error| {
+        publish_rgba_png(path, pixels.width(), pixels.height(), &pixels).map_err(|error| {
             ViewerError::capture_error(format!("PNG {}: {error}", path.display()))
         })?;
         Ok(Some(pixels.dimensions()))
     }
-}
-
-/// Finish encoding before opening the destination. Writing through the original
-/// file keeps the operating system's ACL, symlink and hard-link semantics.
-fn publish_png(path: &Path, image: &image::RgbaImage) -> Result<(), image::ImageError> {
-    let mut encoded = tempfile::spooled_tempfile(1024 * 1024);
-    image.write_to(&mut encoded, image::ImageFormat::Png)?;
-    encoded.rewind()?;
-    std::io::copy(&mut encoded, &mut std::fs::File::create(path)?)?;
-    Ok(())
 }
 
 #[test]
@@ -173,7 +156,7 @@ fn writing_png_preserves_existing_file_identity() {
     std::fs::write(&path, "original").unwrap();
     std::fs::hard_link(&path, &alias).unwrap();
     let pixels = image::RgbaImage::from_pixel(2, 1, image::Rgba([1, 2, 3, 255]));
-    publish_png(&path, &pixels).unwrap();
+    publish_rgba_png(&path, pixels.width(), pixels.height(), &pixels).unwrap();
     assert_eq!(image::open(alias).unwrap().to_rgba8(), pixels);
 }
 

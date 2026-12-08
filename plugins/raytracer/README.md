@@ -19,8 +19,8 @@ On Linux copy `libraytracer_plugin.so`; on Windows copy `raytracer_plugin.dll`.
 Restart Patinae and check `help ray`. See the [plugin overview](../README.md)
 for custom directories and building all plugins together.
 
-Ray tracing requires a native host with renderer artifacts and GPU compute
-support. The plugin uses the host GPU; it does not provide a CPU fallback.
+Ray tracing requires a native host with renderer artifacts and the GPU compute
+and PNG export capabilities. The plugin uses the host GPU; it does not provide a CPU fallback.
 
 ## Render and save
 
@@ -34,19 +34,22 @@ ray width=1920, height=1080, antialias=2, filename=figure.png
 
 Without `filename`, the result appears in the viewport. Use `png figure.png`
 to save it before interacting with the viewport; interaction dismisses the
-rendered image. With `filename`, `ray` exports directly to PNG. A missing or
-different file extension is replaced with `.png`.
+rendered image. With `filename`, the native host saves the final GPU buffer
+without replacing the viewport image or sending the pixels through the plugin
+ABI. GPU memory and dispatch limits still apply. A missing or different file
+extension is replaced with `.png`.
 
 ```text
 ray [width [, height [, antialias [, filename [, quiet]]]]]
 ```
 
-All arguments also accept named form.
+All arguments also accept named form. If you provide only one dimension, the
+other follows the viewport aspect ratio.
 
 | Argument | Meaning | Default |
 | --- | --- | --- |
-| `width` | Output width in pixels | Viewport width, at least 1024 |
-| `height` | Output height in pixels | Viewport height, at least 768 |
+| `width` | Output width in pixels | Viewport width |
+| `height` | Output height in pixels | Viewport height |
 | `antialias` | Supersampling level: 1, 2, 3, or 4 | Global `antialias` setting |
 | `filename` | PNG output path | Display in the viewport |
 | `quiet` | Suppress render feedback with `1` | `0` |

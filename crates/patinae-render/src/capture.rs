@@ -13,6 +13,58 @@ use crate::render_input::RenderInput;
 use crate::render_state::RenderState;
 use crate::uniforms::FrameUniforms;
 
+/// GPU errors to resolve before publishing a native capture. Guards are
+/// dropped innermost first if command preparation returns early.
+#[cfg(all(feature = "native-capture", not(target_arch = "wasm32")))]
+pub struct CaptureErrorScopes {
+    validation: wgpu::ErrorScopeGuard,
+    internal: wgpu::ErrorScopeGuard,
+    oom: wgpu::ErrorScopeGuard,
+}
+
+#[cfg(all(feature = "native-capture", not(target_arch = "wasm32")))]
+impl CaptureErrorScopes {
+    pub fn begin(device: &wgpu::Device) -> Self {
+        let oom = device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
+        let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
+        let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        Self {
+            validation,
+            internal,
+            oom,
+        }
+    }
+
+    pub fn finish(self) -> Result<(), wgpu::Error> {
+        let validation = pollster::block_on(self.validation.pop());
+        let internal = pollster::block_on(self.internal.pop());
+        let oom = pollster::block_on(self.oom.pop());
+        oom.or(internal).or(validation).map_or(Ok(()), Err)
+    }
+}
+
+/// Finish encoding before opening the destination. Writing through the original
+/// file keeps the operating system's ACL, symlink and hard-link semantics.
+#[cfg(all(feature = "native-capture", not(target_arch = "wasm32")))]
+pub fn publish_rgba_png(
+    path: &Path,
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+) -> image::ImageResult<()> {
+    use std::io::Seek;
+
+    let pixels = image::ImageBuffer::<image::Rgba<u8>, _>::from_raw(width, height, rgba)
+        .ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::InvalidInput, "invalid RGBA dimensions")
+        })?;
+    let mut encoded = tempfile::spooled_tempfile(1024 * 1024);
+    pixels.write_to(&mut encoded, image::ImageFormat::Png)?;
+    encoded.rewind()?;
+    std::io::copy(&mut encoded, &mut std::fs::File::create(path)?)?;
+    Ok(())
+}
+
 /// Render `input` into independent offscreen targets and write a straight-alpha PNG.
 ///
 /// `frame_uniforms` should already carry view / proj / fog / clip for the

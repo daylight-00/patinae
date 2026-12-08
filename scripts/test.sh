@@ -209,7 +209,7 @@ case "${1:-}" in
         ;;
     gpu)
         "$cargo_bin" test --locked -p patinae -p patinae-native -p patinae-render -p raytracer-plugin -p patinae-plugin-host gpu_ -- --ignored --test-threads=1 --nocapture
-        "$cargo_bin" build --locked -p patinae-native -p python-plugin
+        "$cargo_bin" build --locked -p patinae-native -p python-plugin -p raytracer-plugin
         build_dir=$(cd "${CARGO_TARGET_DIR:-$root/target}" && pwd)
         captures=$(mktemp -d "$work/captures.XXXXXX")
         trap 'rm -rf "$captures"' EXIT
@@ -217,6 +217,7 @@ case "${1:-}" in
             cd "$captures"
             mkdir libraries
             cp "$build_dir/debug/${prefix}python_plugin.$suffix" libraries/
+            cp "$build_dir/debug/${prefix}raytracer_plugin.$suffix" libraries/
             stage_binaries "$build_dir" patinae-headless
             mkdir -p "$PATINAE_CONFIG_DIR"
             printf '%s\n' 'theme = "dark"' > "$PATINAE_CONFIG_DIR/config.toml"
@@ -272,11 +273,19 @@ set theme, light; png light.png
 bg_color green
 set theme, dark
 png explicit-bg.png
+ray 160, 90, 2
+png stored-ray.png
+ray 160, 90, 2, direct-ray.png
+ray 71, 57, 1, different-size.png
+png retained-ray.png
 PML
             # A late macOS allocator re-exec would replay the first statement.
             unset MallocLargeCache
             PATINAE_RENDER_MEMORY_PROFILE=lite run_headless render.pml >stdout
             [[ $(grep -Fxc 'Capabilities:' stdout) == 1 ]]
+            cmp stored-ray.png direct-ray.png
+            cmp stored-ray.png retained-ray.png
+            [[ -s different-size.png ]]
             grep -Fq 'Viewport: 1024 x 768' stdout
             # Keep prior output intact when an active device rejects the dimensions.
             printf '%s\n' 'existing file' > expected

@@ -21,13 +21,12 @@ patinae-framework = { workspace = true }
 patinae-io = { workspace = true, features = ["fetch-async"] }
 patinae-mol = { workspace = true }
 patinae-plugin-host = { workspace = true }
-patinae-render = { workspace = true, features = ["native-memory"] }
+patinae-render = { workspace = true, features = ["native-memory", "native-capture"] }
 patinae-scene = { workspace = true, features = ["render-bridge"] }
 patinae-settings = { workspace = true }
 pollster = "0.4"
 serde = { workspace = true }
 serde_json = { workspace = true }
-tempfile = "3"
 tokio = { workspace = true }
 wgpu = { workspace = true }
 
@@ -35,6 +34,7 @@ wgpu = { workspace = true }
 signal-hook = { version = "0.4", default-features = false }
 
 [dev-dependencies]
+tempfile = "3"
 lin_alg = { workspace = true }
 
 [lints]
